@@ -28,6 +28,15 @@ export const createApp = () => {
   app.use(express.urlencoded({ extended: true }));
   app.use(requestLogger);
 
+  // Root health probe for Render & uptime monitors
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'Vishwakarma CRM API',
+      health: '/api/v1/health'
+    });
+  });
+
   // Serve uploaded company logos statically
   app.use('/storage/logos', express.static(path.resolve(__dirname, '../storage/logos')));
 

@@ -2,6 +2,8 @@ node_modules/
 .env
 storage/logos/*
 !storage/logos/.gitkeep
+!storage/logos/vishwakarma-plast-logo.jpg
+!storage/logos/vishwakarma-extrusion-logo.jpg
 storage/quotations/*
 !storage/quotations/.gitkeep
 storage/logs/*

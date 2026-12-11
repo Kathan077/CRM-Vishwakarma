@@ -7,7 +7,7 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 15000
+  timeout: 60000
 });
 
 let refreshPromise = null;
@@ -54,7 +54,7 @@ apiClient.interceptors.response.use(
       try {
         if (!refreshPromise) {
           refreshPromise = axios
-            .post(`${env.apiBaseUrl}/auth/refresh`, { refreshToken })
+            .post(`${env.apiBaseUrl}/auth/refresh`, { refreshToken }, { timeout: 60000 })
             .then((res) => {
               const tokens = res.data?.data;
               if (!tokens?.accessToken) {

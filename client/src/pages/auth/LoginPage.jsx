@@ -15,6 +15,7 @@ import {
 import vishwakarmaPlastLogo from '../../assets/images/vishwakarma-plast-logo.jpg';
 import vishwakarmaExtrusionLogo from '../../assets/images/vishwakarma-extrusion-logo.jpg';
 import { ROLE_LABELS } from '../../config/constants.js';
+import { env } from '../../config/env.js';
 import { ROUTES } from '../../config/routes.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { tokenStorage } from '../../utils/storage.js';
@@ -119,10 +120,18 @@ export default function LoginPage() {
       }
       navigate(ROUTES.HOME, { replace: true });
     } catch (err) {
-      const msg = !err.response
-        ? 'Unable to connect to the server. Please make sure the backend API is running.'
-        : err.response?.data?.message ||
+      let msg;
+      if (!err.response) {
+        if (err.code === 'ECONNABORTED') {
+          msg = 'Server wake-up timed out (Render cold start). Please click Sign In again.';
+        } else {
+          msg = `Unable to connect to the server (${env.apiBaseUrl}). Check VITE_API_BASE_URL, CORS, and backend status.`;
+        }
+      } else {
+        msg =
+          err.response?.data?.message ||
           'Invalid Login ID or password. Please try again.';
+      }
       setApiError(msg);
     } finally {
       setIsSubmitting(false);

@@ -65,7 +65,11 @@ const loadUserCompanies = async (user) => {
 
 export const loginUser = async ({ loginId, password, ipAddress, userAgent }) => {
   const { User } = getMasterModels();
-  const user = await User.findOne({ loginId: loginId.toLowerCase() }).select('+passwordHash');
+  const normalizedIdentifier = String(loginId || '').trim().toLowerCase();
+  let user = await User.findOne({ loginId: normalizedIdentifier }).select('+passwordHash');
+  if (!user && normalizedIdentifier.includes('@')) {
+    user = await User.findOne({ email: normalizedIdentifier }).select('+passwordHash');
+  }
 
   if (!user || !user.isActive) {
     throw new ApiError(401, 'Invalid login ID or password');
