@@ -1,0 +1,135 @@
+.rchart-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.rchart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  backdrop-filter: blur(22px) saturate(185%);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 16px 36px -16px rgba(15, 53, 84, 0.14);
+}
+
+.rchart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rchart-head h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.rchart-head p {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.rchart-body {
+  width: 100%;
+  height: 245px;
+}
+
+.rchart-empty {
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  color: #64748b;
+  text-align: center;
+  padding: 12px;
+}
+
+.rchart-tooltip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #ffffff;
+  font-size: 0.76rem;
+  box-shadow: 0 14px 30px -10px rgba(15, 23, 42, 0.45);
+}
+
+.rchart-tooltip-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  margin-bottom: 5px;
+  color: #93c5fd;
+}
+
+.rchart-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 3px;
+}
+
+.rchart-gst-wrap {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.rchart-gst-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rchart-gst-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: rgba(248, 250, 252, 0.92);
+  border: 1px solid rgba(15, 53, 84, 0.08);
+  font-size: 0.78rem;
+}
+
+.rchart-gst-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.rchart-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1020px) {
+  .rchart-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 580px) {
+  .rchart-gst-wrap {
+    grid-template-columns: 1fr;
+  }
+}
+

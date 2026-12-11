@@ -1,0 +1,173 @@
+import { NavLink } from 'react-router-dom';
+import {
+  BarChart3,
+  BellRing,
+  BookUser,
+  Building2,
+  ClipboardList,
+  FileText,
+  GitBranch,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  Package,
+  PanelLeftClose,
+  ShieldCheck,
+  Tag,
+  UserCheck,
+  Users
+} from 'lucide-react';
+import vishwakarmaPlastLogo from '../../assets/images/vishwakarma-plast-logo.jpg';
+import vishwakarmaExtrusionLogo from '../../assets/images/vishwakarma-extrusion-logo.jpg';
+import { ROLES, ROLE_LABELS } from '../../config/constants.js';
+import { ACTIONS, MODULES } from '../../config/permissions.js';
+import { ROUTES } from '../../config/routes.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { useCompany } from '../../hooks/useCompany.js';
+import { usePermission } from '../../hooks/usePermission.js';
+import { resolveAssetUrl } from '../../utils/formatters.js';
+import './Sidebar.css';
+
+const NAV_ITEMS = [
+  { label: 'Dashboard', to: ROUTES.HOME, icon: LayoutDashboard, module: MODULES.DASHBOARD },
+  { label: 'Companies', to: ROUTES.COMPANIES, icon: Building2, roles: [ROLES.SUPER_ADMIN] },
+  { label: 'Contacts', to: ROUTES.CONTACTS, icon: BookUser, module: MODULES.CONTACTS },
+  { label: 'Leads', to: ROUTES.LEADS, icon: UserCheck, module: MODULES.LEADS },
+  { label: 'Lead Pipeline', to: ROUTES.LEAD_PIPELINE, icon: GitBranch, module: MODULES.LEADS },
+  { label: 'Geo Assignment', to: ROUTES.ASSIGNMENT_RULES, icon: MapPin, module: MODULES.LEAD_ASSIGNMENT },
+  { label: 'Customers', to: ROUTES.CUSTOMERS, icon: Users, module: MODULES.CUSTOMERS },
+  { label: 'Follow-ups', to: ROUTES.FOLLOW_UPS, icon: BellRing, module: MODULES.FOLLOW_UPS },
+  { label: 'Products', to: ROUTES.PRODUCTS, icon: Package, module: MODULES.PRODUCTS },
+  { label: 'Quotations', to: ROUTES.QUOTATIONS, icon: FileText, module: MODULES.QUOTATIONS },
+  { label: 'Orders', to: ROUTES.ORDERS, icon: ClipboardList, module: MODULES.ORDERS },
+  { label: 'Custom Labels', to: ROUTES.LABELS, icon: Tag, module: MODULES.LABELS },
+  { label: 'Users & Access', to: ROUTES.USERS, icon: ShieldCheck, module: MODULES.USERS },
+  { label: 'Reports', to: ROUTES.REPORTS, icon: BarChart3, module: MODULES.REPORTS }
+];
+
+export default function Sidebar({ isOpen, onClose }) {
+  const { user, logout } = useAuth();
+  const { activeCompany, isAllCompaniesMode } = useCompany();
+  const { can } = usePermission();
+
+  const resolvedSingleLogo = activeCompany?.logoPath
+    ? resolveAssetUrl(activeCompany.logoPath)
+    : activeCompany?.name?.toLowerCase().includes('extrusion')
+      ? vishwakarmaExtrusionLogo
+      : vishwakarmaPlastLogo;
+
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.roles && !item.roles.includes(user?.role)) return false;
+    if (item.module && !can(item.module, ACTIONS.VIEW)) return false;
+    return true;
+  });
+
+  const handleNavClick = () => {
+    if (window.innerWidth <= 960) {
+      onClose();
+    }
+  };
+
+  return (
+    <>
+      {isOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`crm-sidebar ${isOpen ? 'is-open' : 'is-collapsed'}`}>
+        <div className="sidebar-header">
+          <div className="sidebar-brand-wrap">
+            {isOpen ? (
+              isAllCompaniesMode ? (
+                <div className="sidebar-dual-logos" title="Vishwakarma Plast & Extrusion Technik">
+                  <img
+                    src={vishwakarmaPlastLogo}
+                    alt="Vishwakarma Plast"
+                    className="sidebar-logo-dual-img"
+                  />
+                  <span className="sidebar-logo-sep" aria-hidden="true" />
+                  <img
+                    src={vishwakarmaExtrusionLogo}
+                    alt="Vishwakarma Extrusion Technik"
+                    className="sidebar-logo-dual-img"
+                  />
+                </div>
+              ) : (
+                <img
+                  src={resolvedSingleLogo}
+                  alt={activeCompany?.name || 'Vishwakarma Group'}
+                  className="sidebar-logo-img"
+                />
+              )
+            ) : (
+              <div className="sidebar-mini-mark" title={activeCompany?.name || 'Vishwakarma CRM'}>
+                <span>{activeCompany?.codePrefix || 'VP'}</span>
+              </div>
+            )}
+          </div>
+
+          {isOpen && (
+            <button
+              type="button"
+              className="sidebar-collapse-btn"
+              onClick={onClose}
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose size={16} />
+            </button>
+          )}
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Main CRM navigation">
+          {visibleItems.map(({ label, to, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === ROUTES.HOME || to === ROUTES.LEADS}
+              onClick={handleNavClick}
+              title={!isOpen ? label : undefined}
+              className={({ isActive }) =>
+                `sidebar-nav-link ${isActive ? 'is-active' : ''}`
+              }
+            >
+              <span className="sidebar-nav-icon">
+                <Icon size={18} strokeWidth={2} />
+              </span>
+              <span className="sidebar-nav-label">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-user-box" title={!isOpen ? user?.name || '' : undefined}>
+            <div className="sidebar-user-avatar" aria-hidden="true">
+              {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
+            <div className="sidebar-user-meta">
+              <span className="sidebar-user-name">{user?.name}</span>
+              <span className="sidebar-user-role">
+                {ROLE_LABELS[user?.role] || user?.role}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sidebar-logout-btn"
+            onClick={logout}
+            title={!isOpen ? 'Sign Out' : undefined}
+            aria-label="Sign Out"
+          >
+            <LogOut size={16} />
+            <span className="sidebar-logout-label">Sign Out</span>
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

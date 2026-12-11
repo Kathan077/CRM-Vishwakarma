@@ -1,0 +1,125 @@
+@keyframes vformReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.crm-vform {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.crm-vform-section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 26px;
+  border-radius: 20px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 18px 40px -16px rgba(15, 53, 84, 0.16),
+    0 4px 14px -4px rgba(37, 99, 235, 0.07),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96);
+  scroll-margin-top: 90px;
+  will-change: transform, opacity;
+  animation: vformReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: border-color 0.2s ease, box-shadow 0.24s ease;
+}
+
+.crm-vform-section:focus-within {
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow:
+    0 22px 46px -14px rgba(15, 53, 84, 0.2),
+    0 8px 20px -6px rgba(37, 99, 235, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1);
+}
+
+.crm-vform-section-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(15, 53, 84, 0.08);
+}
+
+.crm-vform-section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.crm-vform-section-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0f3554 0%, #2563eb 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.35);
+  flex-shrink: 0;
+}
+
+.crm-vform-section-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #081526;
+}
+
+.crm-vform-section-desc {
+  font-size: 0.78rem;
+  color: #475569;
+  margin-top: 2px;
+}
+
+/* Strictly single-column vertical field stacking per PDF Section 6 */
+.crm-vform-section-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.crm-vform-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 14px 32px -12px rgba(15, 53, 84, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+@media (max-width: 640px) {
+  .crm-vform-section {
+    padding: 18px 16px;
+  }
+}

@@ -1,0 +1,63 @@
+.crm-label-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.crm-label-tag.size-sm {
+  padding: 2px 8px;
+  font-size: 0.69rem;
+  gap: 5px;
+}
+
+.crm-label-tag.size-lg {
+  padding: 6px 13px;
+  font-size: 0.82rem;
+  gap: 7px;
+}
+
+.crm-label-tag.is-inactive {
+  opacity: 0.58;
+  filter: grayscale(0.35);
+}
+
+.crm-label-tag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.crm-label-tag-text {
+  filter: brightness(0.84);
+}
+
+.crm-label-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  border: none;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.1);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.crm-label-tag-remove:hover {
+  background: rgba(15, 23, 42, 0.2);
+  transform: scale(1.08);
+}
+

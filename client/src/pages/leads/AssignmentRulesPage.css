@@ -1,0 +1,234 @@
+.geo-rules-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.geo-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.geo-workspace.has-editor {
+  grid-template-columns: 380px minmax(0, 1fr);
+}
+
+.geo-editor-col {
+  position: sticky;
+  top: 84px;
+}
+
+.geo-list-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.geo-active-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 53, 84, 0.1);
+  font-family: var(--font-display);
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.geo-active-toggle input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+}
+
+.geo-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.geo-form-actions > button {
+  flex: 1;
+  justify-content: center;
+}
+
+.geo-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 15px;
+  background: rgba(124, 58, 237, 0.09);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  font-size: 0.81rem;
+  color: #4c1d95;
+}
+
+.geo-info-banner svg {
+  flex-shrink: 0;
+  color: #6d28d9;
+}
+
+/* ==================== TABLE CARD ==================== */
+.geo-table-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.6) 100%
+  );
+  backdrop-filter: blur(24px) saturate(190%);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  border-radius: 18px;
+  box-shadow: 0 20px 44px -16px rgba(15, 53, 84, 0.15);
+  overflow: hidden;
+}
+
+.geo-loader-wrap {
+  padding: 48px 20px;
+}
+
+.geo-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.geo-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 680px;
+}
+
+.geo-table thead th {
+  padding: 14px 16px;
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+  background: rgba(248, 250, 252, 0.72);
+  border-bottom: 1px solid rgba(15, 53, 84, 0.09);
+}
+
+.geo-table tbody td {
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(15, 53, 84, 0.06);
+  vertical-align: middle;
+}
+
+.geo-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+.geo-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.geo-table tbody tr.is-inactive-row {
+  opacity: 0.7;
+}
+
+.geo-col-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.geo-state-text {
+  font-family: var(--font-display);
+  font-size: 0.87rem;
+  color: #0f172a;
+}
+
+.geo-city-pill {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.geo-fallback-pill {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(124, 58, 237, 0.1);
+  color: #6d28d9;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.geo-priority-chip {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(15, 53, 84, 0.08);
+  color: #0f3554;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.geo-exec-pill {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 53, 84, 0.1);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.geo-status-pill {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+.geo-status-pill.is-active {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+.geo-status-pill.is-inactive {
+  background: rgba(244, 63, 94, 0.12);
+  color: #be123c;
+}
+
+.geo-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.geo-delete-btn {
+  color: #be123c;
+}
+
+.geo-delete-btn:hover {
+  background: rgba(244, 63, 94, 0.1);
+}
+
+@media (max-width: 1040px) {
+  .geo-workspace.has-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .geo-editor-col {
+    position: static;
+  }
+}
+

@@ -1,0 +1,103 @@
+.scope-prompt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 44px 28px;
+  border-radius: 20px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 20px 44px -16px rgba(15, 53, 84, 0.16),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96);
+}
+
+.scope-prompt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  color: #1d4ed8;
+  margin-bottom: 14px;
+}
+
+.scope-prompt-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.scope-prompt-desc {
+  margin: 0 0 24px;
+  max-width: 480px;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.scope-prompt-companies {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.scope-company-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px solid rgba(15, 53, 84, 0.12);
+  box-shadow: 0 8px 18px -10px rgba(15, 53, 84, 0.16);
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.scope-company-btn:hover {
+  background: #ffffff;
+  border-color: #2563eb;
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 14px 26px -12px rgba(37, 99, 235, 0.28);
+}
+
+.scope-company-prefix {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.scope-company-arrow {
+  color: #64748b;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.scope-company-btn:hover .scope-company-arrow {
+  color: #2563eb;
+  transform: translateX(3px);
+}
+

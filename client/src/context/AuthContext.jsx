@@ -1,0 +1,102 @@
+import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { authService } from '../services/authService.js';
+import { tokenStorage } from '../utils/storage.js';
+
+export const AuthContext = createContext(null);
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [companies, setCompanies] = useState([]);
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
+
+  const clearSession = useCallback(() => {
+    tokenStorage.clearTokens();
+    setUser(null);
+    setCompanies([]);
+  }, []);
+
+  const hydrateSession = useCallback(async () => {
+    const accessToken = tokenStorage.getAccessToken();
+    const refreshToken = tokenStorage.getRefreshToken();
+
+    if (!accessToken && !refreshToken) {
+      setIsBootstrapping(false);
+      return;
+    }
+
+    try {
+      const profile = await authService.getMe();
+      setUser(profile.user);
+      setCompanies(profile.companies || []);
+      if (profile.user?.role === 'SUPER_ADMIN') {
+        // Super Admin starts in consolidated overview unless explicitly switched
+      } else if (profile.companies?.length > 0 && !tokenStorage.getActiveCompanyId()) {
+        tokenStorage.setActiveCompanyId(profile.companies[0]._id);
+      }
+    } catch {
+      clearSession();
+    } finally {
+      setIsBootstrapping(false);
+    }
+  }, [clearSession]);
+
+  useEffect(() => {
+    hydrateSession();
+
+    const handleExpired = () => clearSession();
+    window.addEventListener('auth:session-expired', handleExpired);
+    return () => window.removeEventListener('auth:session-expired', handleExpired);
+  }, [hydrateSession, clearSession]);
+
+  const login = useCallback(async ({ loginId, password }) => {
+    const data = await authService.login({ loginId, password });
+    tokenStorage.setTokens({
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken
+    });
+    if (data.user?.role === 'SUPER_ADMIN') {
+      tokenStorage.setActiveCompanyId('');
+    } else if (data.companies?.length > 0) {
+      tokenStorage.setActiveCompanyId(data.companies[0]._id);
+    }
+    setUser(data.user);
+    setCompanies(data.companies || []);
+    return data;
+  }, []);
+
+  const logout = useCallback(async () => {
+    const refreshToken = tokenStorage.getRefreshToken();
+    try {
+      if (refreshToken) {
+        await authService.logout(refreshToken);
+      }
+    } catch {
+      // Proceed with local sign-out even if server revocation fails
+    } finally {
+      clearSession();
+    }
+  }, [clearSession]);
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await authService.getMe();
+    setUser(profile.user);
+    setCompanies(profile.companies || []);
+    return profile;
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      companies,
+      isAuthenticated: Boolean(user),
+      isBootstrapping,
+      login,
+      logout,
+      refreshProfile
+    }),
+    [user, companies, isBootstrapping, login, logout, refreshProfile]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+

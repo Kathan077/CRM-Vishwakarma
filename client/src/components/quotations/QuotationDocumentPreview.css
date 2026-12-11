@@ -1,0 +1,550 @@
+.qdoc-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+}
+
+.qdoc-sheet {
+  width: 794px;
+  min-height: auto;
+  background: #ffffff;
+  color: #000000;
+  box-shadow:
+    0 22px 48px -16px rgba(15, 53, 84, 0.28),
+    0 0 0 1px rgba(15, 53, 84, 0.08);
+  padding: 20px 26px 76px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* ==================== TOP CHROME ==================== */
+.qdoc-chrome-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+  min-height: 60px;
+}
+
+.qdoc-chrome-top.is-custom-banner {
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.qdoc-letterhead-banner-img {
+  width: 100%;
+  max-height: 76px;
+  object-fit: contain;
+  display: block;
+}
+
+.qdoc-accent-bar {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.qdoc-bar-blue {
+  width: 340px;
+  height: 11px;
+  background: #2b4380;
+}
+
+.qdoc-bar-grey {
+  width: 44px;
+  height: 11px;
+  background: #94a3b8;
+}
+
+.qdoc-bar-blue-sm {
+  width: 54px;
+  height: 11px;
+  background: #2b4380;
+}
+
+.qdoc-brand-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 150px;
+}
+
+.qdoc-logo-img {
+  max-height: 60px;
+  max-width: 170px;
+  object-fit: contain;
+}
+
+.qdoc-logo-img-sm {
+  max-height: 44px;
+  max-width: 150px;
+}
+
+.qdoc-brand-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.qdoc-logo-caption {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #2b4380;
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+
+.qdoc-logo-fallback {
+  text-align: right;
+  font-size: 13px;
+  color: #2b4380;
+}
+
+/* ==================== BODY & TABLES ==================== */
+.qdoc-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.qdoc-title-band {
+  background: #9bbce0;
+  border: 1px solid #0f172a;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+}
+
+.qdoc-band-attached {
+  border-top: none;
+}
+
+.qdoc-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.qdoc-table th,
+.qdoc-table td {
+  border: 1px solid #000000;
+  padding: 4px 7px;
+  vertical-align: top;
+  color: #000000;
+}
+
+.qdoc-meta-table td {
+  border-top: none;
+  font-size: 11px;
+}
+
+.qdoc-meta-lbl {
+  width: 170px;
+}
+
+.qdoc-meta-val {
+  font-weight: 700;
+}
+
+.qdoc-meta-date-lbl {
+  width: 56px;
+}
+
+.qdoc-meta-date-val {
+  width: 115px;
+  font-weight: 700;
+}
+
+.qdoc-party-table td {
+  border-top: none;
+}
+
+.qdoc-party-cell {
+  width: 50%;
+  padding: 6px 8px !important;
+}
+
+.qdoc-party-kicker {
+  font-size: 10.5px;
+  margin-bottom: 2px;
+}
+
+.qdoc-party-name {
+  font-weight: 700;
+  font-size: 11.5px;
+  margin-bottom: 2px;
+}
+
+.qdoc-party-lines {
+  font-size: 10.8px;
+  line-height: 1.36;
+}
+
+.qdoc-gst-cell {
+  font-size: 11px;
+}
+
+.qdoc-spacer-band {
+  height: 9px;
+  border-left: 1px solid #0f172a;
+  border-right: 1px solid #0f172a;
+}
+
+/* ==================== ITEMS TABLE ==================== */
+.qdoc-items-table th {
+  text-align: center;
+  font-weight: 700;
+  font-size: 11px;
+  vertical-align: middle;
+  background: #ffffff;
+}
+
+.qdoc-items-table .col-sr {
+  width: 44px;
+}
+
+.qdoc-items-table .col-desc {
+  width: auto;
+}
+
+.qdoc-items-table .col-qty {
+  width: 78px;
+}
+
+.qdoc-items-table .col-rate {
+  width: 102px;
+}
+
+.qdoc-items-table .col-disc {
+  width: 60px;
+}
+
+.qdoc-items-table .col-total {
+  width: 108px;
+}
+
+.qdoc-td-center {
+  text-align: center;
+}
+
+.qdoc-td-right {
+  text-align: right;
+}
+
+.qdoc-item-title {
+  font-weight: 700;
+  font-size: 11.5px;
+  margin-bottom: 6px;
+}
+
+.qdoc-item-subsections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.qdoc-subsec-block {
+  font-size: 10.8px;
+  line-height: 1.38;
+}
+
+.qdoc-subsec-heading {
+  font-weight: 800;
+  color: #dc2626;
+  margin-bottom: 1px;
+}
+
+.qdoc-subsec-spec {
+  color: #000000;
+}
+
+.qdoc-subsec-lbl {
+  color: #000000;
+}
+
+.qdoc-subsec-val {
+  color: #2563eb;
+}
+
+.qdoc-item-spec {
+  white-space: pre-line;
+  font-size: 10.8px;
+  line-height: 1.38;
+  color: #000000;
+}
+
+.qdoc-item-disc {
+  margin-top: 4px;
+  font-size: 10px;
+  font-style: italic;
+  color: #000000;
+}
+
+.qdoc-empty-items {
+  text-align: center;
+  padding: 40px 16px !important;
+  color: #64748b;
+  font-style: italic;
+}
+
+.qdoc-band-blue td {
+  background: #9bbce0;
+}
+
+.qdoc-band-red td {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.qdoc-band-green td {
+  background: #84cc16;
+  color: #0f172a;
+}
+
+.qdoc-band-yellow td {
+  background: #facc15;
+  color: #0f172a;
+}
+
+.qdoc-terms-strip-table td {
+  border-top: none;
+  font-size: 10.8px;
+}
+
+.qdoc-strip-lbl {
+  width: 145px;
+  font-weight: 700;
+}
+
+/* ==================== COMMERCIAL TERMS BOXES (PAGE 1 & 2) ==================== */
+.qdoc-terms-box {
+  border: 1px solid #0f172a;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 10.9px;
+  line-height: 1.42;
+}
+
+.qdoc-terms-box-p1 {
+  border-top: none;
+  padding-bottom: 12px;
+}
+
+.qdoc-page2-frame {
+  border: 1px solid #0f172a;
+  display: flex;
+  flex-direction: column;
+}
+
+.qdoc-terms-box-p2-inner {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 10.9px;
+  line-height: 1.42;
+}
+
+.qdoc-terms-box-p2-inner p,
+.qdoc-terms-box p {
+  margin: 0;
+}
+
+.qdoc-closing-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.qdoc-signatory-block {
+  margin-top: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.qdoc-sign-company {
+  font-weight: 700;
+}
+
+.qdoc-bank-box {
+  width: 100%;
+}
+
+.qdoc-bank-title-band {
+  background: #cef6e3;
+  border-top: 1px solid #0f172a;
+  border-bottom: 1px solid #0f172a;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 4px 8px;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+}
+
+.qdoc-bank-table td {
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  font-size: 10.8px;
+  padding: 3.5px 9px;
+}
+
+.qdoc-bank-table tr:last-child td {
+  border-bottom: none;
+}
+
+.qdoc-bank-lbl {
+  width: 165px;
+  text-align: right;
+  border-right: 1px solid #0f172a !important;
+}
+
+/* ==================== BOTTOM CHROME ==================== */
+.qdoc-chrome-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.qdoc-footer-addr-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.qdoc-foot-blue {
+  width: 64px;
+  height: 10px;
+  background: #2b4380;
+  flex-shrink: 0;
+}
+
+.qdoc-foot-grey {
+  width: 20px;
+  height: 10px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.qdoc-chrome-footer.is-custom-banner {
+  padding: 0 26px;
+}
+
+.qdoc-foot-addr {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #000000;
+}
+
+.qdoc-foot-pin {
+  flex-shrink: 0;
+}
+
+.qdoc-footer-web-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 26px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #000000;
+}
+
+.qdoc-web-line {
+  flex: 1;
+  height: 1.2px;
+  background: #2b4380;
+}
+
+.qdoc-web-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2b4380;
+  flex-shrink: 0;
+}
+
+.qdoc-web-text {
+  white-space: nowrap;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  .qdoc-preview-stack {
+    zoom: 1 !important;
+    display: block !important;
+    gap: 0 !important;
+    width: 100% !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .qdoc-sheet {
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 295mm !important;
+    padding: 18px 24px 72px !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .qdoc-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .qdoc-band-blue td,
+  .qdoc-band-red td,
+  .qdoc-band-green td,
+  .qdoc-band-yellow td,
+  .qdoc-title-band,
+  .qdoc-terms-title-band,
+  .qdoc-bank-title-band,
+  .qdoc-bar-blue,
+  .qdoc-bar-grey,
+  .qdoc-bar-blue-sm,
+  .qdoc-foot-blue,
+  .qdoc-foot-grey {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

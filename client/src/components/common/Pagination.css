@@ -1,0 +1,48 @@
+.crm-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid rgba(15, 53, 84, 0.08);
+  flex-wrap: wrap;
+}
+
+.crm-pagination-info {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.crm-pagination-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.crm-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.8);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.crm-page-btn:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+  background-color: #ffffff;
+}
+
+.crm-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+

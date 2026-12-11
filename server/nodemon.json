@@ -1,0 +1,6 @@
+{
+  "watch": ["src"],
+  "ext": "js,mjs,json,html",
+  "ignore": ["storage", "storage/**", "tests/**", "node_modules/**"]
+}
+

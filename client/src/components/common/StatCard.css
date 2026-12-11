@@ -1,0 +1,79 @@
+.stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
+  border-radius: 16px;
+  box-shadow:
+    0 12px 28px -12px rgba(15, 53, 84, 0.14),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.94);
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.stat-card:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow:
+    0 20px 38px -14px rgba(15, 53, 84, 0.2),
+    0 6px 16px -6px rgba(37, 99, 235, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1);
+}
+
+.stat-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stat-card-label {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.stat-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7);
+}
+
+.stat-tone-navy { background-color: rgba(15, 53, 84, 0.1); color: #0f3554; }
+.stat-tone-blue { background-color: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
+.stat-tone-green { background-color: rgba(22, 163, 74, 0.12); color: #15803d; }
+.stat-tone-amber { background-color: rgba(217, 119, 6, 0.12); color: #b45309; }
+.stat-tone-purple { background-color: rgba(124, 58, 237, 0.12); color: #6d28d9; }
+.stat-tone-cyan { background-color: rgba(8, 145, 178, 0.12); color: #0e7490; }
+.stat-tone-rose { background-color: rgba(239, 68, 68, 0.12); color: #dc2626; }
+
+.stat-card-value {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #081526;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}

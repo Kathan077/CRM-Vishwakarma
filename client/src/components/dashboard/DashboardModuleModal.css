@@ -1,0 +1,223 @@
+.dm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: dmFadeIn 0.18s ease-out;
+}
+
+@keyframes dmFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.dm-shell {
+  width: 100%;
+  max-width: 1180px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #f1f6ff 0%, #f8fafc 55%, #eef4ff 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 36px 80px -20px rgba(15, 23, 42, 0.45),
+    inset 0 1.5px 1px #ffffff;
+  overflow: hidden;
+  animation: dmPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes dmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dm-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 20px;
+  background: linear-gradient(135deg, #071e31 0%, #0f3554 55%, #1d4ed8 100%);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.dm-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.dm-topbar-badge {
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.dm-topbar-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dm-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dm-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.dm-top-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.dm-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.dm-close-btn:hover {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: transparent;
+}
+
+.dm-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 24px 28px;
+}
+
+/* Keep sticky sidebars inside embedded pages cleanly positioned below the modal topbar */
+.dm-body .vf-summary-sticky,
+.dm-body .qform-preview-sticky,
+.dm-body .qbuilder-preview-aside {
+  top: 10px;
+}
+
+.dm-company-picker-box {
+  max-width: 520px;
+  margin: 36px auto;
+  padding: 26px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 16px 36px -14px rgba(15, 53, 84, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dm-company-picker-box h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.dm-company-picker-box p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.dm-company-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.dm-company-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 13px;
+  border: 1px solid rgba(15, 53, 84, 0.14);
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.dm-company-option:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -12px rgba(37, 99, 235, 0.3);
+}
+
+.dm-company-option strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  color: #0f172a;
+}
+
+.dm-company-option span {
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+@media (max-width: 700px) {
+  .dm-backdrop {
+    padding: 8px;
+  }
+
+  .dm-body {
+    padding: 14px;
+  }
+}
+

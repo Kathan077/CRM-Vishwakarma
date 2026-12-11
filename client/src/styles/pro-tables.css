@@ -1,0 +1,429 @@
+/*
+ * Global Pro-Level CRM Data Table Standard
+ * - Column titles strictly centered over column data
+ * - Data wraps cleanly regardless of string length without overflowing cells
+ * - Crisp high-contrast text hierarchy across all tables & modal portals
+ * - Excludes print-document .qdoc-table
+ */
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) thead th {
+  text-align: center !important;
+  vertical-align: middle;
+  padding: 14px 16px;
+  font-family: var(--font-display);
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0f3554;
+  background: linear-gradient(180deg, rgba(241, 245, 249, 0.95) 0%, rgba(226, 232, 240, 0.65) 100%);
+  border-bottom: 1.5px solid rgba(15, 53, 84, 0.14);
+  border-right: 1px solid rgba(15, 53, 84, 0.05);
+  white-space: nowrap;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) thead th:last-child {
+  border-right: none;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) tbody td {
+  text-align: center;
+  vertical-align: middle;
+  padding: 15px 16px;
+  color: #0f172a;
+  font-size: 0.84rem;
+  border-bottom: 1px solid rgba(15, 53, 84, 0.07);
+  border-right: 1px solid rgba(15, 53, 84, 0.035);
+  max-width: 280px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) tbody td:last-child {
+  border-right: none;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) tbody tr {
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.odetail-items-table,
+  table.products-table,
+  table.users-table,
+  table.geo-table,
+  table.reports-table,
+  table.creport-table,
+  table.crm-table
+) tbody tr:hover {
+  background-color: rgba(239, 246, 255, 0.72);
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+/* Narrow Checkbox & Compact Action Columns */
+table.contacts-table .contacts-col-check {
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  padding: 14px 10px;
+}
+
+:is(
+  table.contacts-table,
+  table.customers-table,
+  table.leads-table,
+  table.quotations-table,
+  table.orders-table,
+  table.products-table,
+  table.users-table
+) :is(
+  .contacts-col-actions,
+  .customers-col-actions,
+  .leads-col-actions,
+  .quotations-col-actions,
+  .orders-col-actions,
+  .products-col-actions,
+  .users-col-actions
+) {
+  text-align: center !important;
+  white-space: nowrap;
+  width: 1%;
+}
+
+/* Keep Avatar + Identity Text Horizontal, Centered as a Block Under Title */
+:is(
+  .contact-identity-cell,
+  .customer-identity-cell,
+  .user-identity-cell
+) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  max-width: 295px;
+  min-width: 0;
+  margin-inline: auto;
+  text-align: left;
+}
+
+:is(
+  .contact-identity-text,
+  .customer-identity-text,
+  .user-identity-text
+) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Center Stacked Cell Containers Directly Below Titles */
+:is(
+  .contact-info-cell,
+  .customer-contact-cell,
+  .contact-stage-cell,
+  .lead-identity-cell,
+  .lead-region-cell,
+  .quote-ref-cell,
+  .quote-buyer-cell,
+  .quote-tax-cell,
+  .quote-amount-cell,
+  .order-ref-cell,
+  .order-buyer-cell,
+  .order-amount-cell,
+  .product-name-cell,
+  .reports-emp-cell,
+  .reports-stat-cell,
+  .reports-ord-cell,
+  .reports-share-cell,
+  .creport-co-cell,
+  .creport-conv-cell,
+  .creport-money-cell,
+  .creport-share-cell
+) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  max-width: 265px;
+  margin-inline: auto;
+}
+
+/* Inline Sub-Rows & Action Buttons Centered Cleanly */
+:is(
+  .contact-row-actions,
+  .lead-row-actions,
+  .customer-row-actions,
+  .quote-row-actions,
+  .order-row-actions,
+  .product-row-actions,
+  .user-row-actions,
+  .reports-row-actions
+) {
+  justify-content: center !important;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+:is(
+  .contact-info-line,
+  .customer-contact-line,
+  .lead-region-line
+) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
+:is(
+  .contact-info-line > span,
+  .customer-contact-line > span,
+  .lead-region-line > span
+) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+:is(
+  .contact-tags-cell,
+  .customer-tags-cell,
+  .lead-code-row,
+  .lead-tags-cell,
+  .quote-num-row,
+  .quote-buyer-title-row
+) {
+  justify-content: center !important;
+  align-items: center;
+  text-align: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+:is(.contact-sub-row, .customer-sub-row) {
+  justify-content: flex-start !important;
+  align-items: center;
+  text-align: left;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+:is(.contact-identity-text, .customer-identity-text, .user-identity-text)
+  :is(.contact-name-link, .customer-name-link, .user-name-link) {
+  text-align: left !important;
+}
+
+/* Safe Wrapping + Crisp Contrast for Long Names, Emails & Locations */
+:is(
+  .contact-name-link,
+  .customer-name-link,
+  .lead-name-link,
+  .quote-num-link,
+  .order-num-link,
+  .reports-ord-link,
+  .creport-co-link
+) {
+  text-align: center !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.3;
+}
+
+:is(
+  .contact-name-link,
+  .customer-name-link,
+  .lead-name-link
+) {
+  color: #0f172a;
+}
+
+:is(
+  .contact-info-line,
+  .customer-contact-line,
+  .lead-region-line,
+  .contact-sub-row,
+  .customer-sub-row,
+  .lead-contact-sub,
+  .quote-date-sub,
+  .quote-buyer-cell span,
+  .reports-stat-cell span,
+  .reports-emp-cell span
+) {
+  color: #334155 !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+:is(
+  .contact-info-line.is-muted,
+  .customer-contact-line.is-muted,
+  .product-desc-sub
+) {
+  color: #475569 !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.contact-info-line svg,
+.customer-contact-line svg,
+.lead-region-line svg {
+  color: #1d4ed8 !important;
+  opacity: 0.78;
+}
+
+:is(
+  .contact-empty-cell,
+  .lead-empty-cell,
+  .customer-empty-cell
+) {
+  color: #64748b !important;
+  font-weight: 600;
+}
+
+/* Prevent Awkward 2-Line Pill Wrapping */
+:is(
+  .contact-status-pill,
+  .contact-exec-pill,
+  .contact-lead-link,
+  .contact-phone-synced-chip,
+  .contact-gst-chip,
+  .customer-status-pill,
+  .customer-exec-pill,
+  .customer-gst-chip,
+  .lead-exec-pill,
+  .lead-number-chip,
+  .lead-status-badge,
+  .quote-status-pill,
+  .quote-rev-badge,
+  .quote-recipient-tag,
+  .order-status-pill,
+  .reports-status-pill,
+  .user-role-pill,
+  .user-status-pill,
+  .user-company-pill,
+  .user-protected-tag,
+  .user-view-only-tag
+) {
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+/* Keep Permission Matrix First Column Left-Aligned & Rest Centered */
+table.matrix-table thead th {
+  text-align: center;
+  color: #0f3554;
+}
+
+table.matrix-table thead th:first-child,
+table.matrix-table tbody td:first-child {
+  text-align: left;
+}

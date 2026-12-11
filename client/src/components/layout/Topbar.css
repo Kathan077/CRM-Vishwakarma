@@ -1,0 +1,309 @@
+@keyframes topbarSlideDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.crm-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 60;
+  height: 62px;
+  margin: 12px 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 14px 0 12px;
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 16px 36px -14px rgba(15, 53, 84, 0.16),
+    0 4px 12px -4px rgba(37, 99, 235, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96);
+  will-change: transform, opacity;
+  animation: topbarSlideDown 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  color: #0f3554;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.topbar-menu-btn:hover {
+  background-color: #ffffff;
+  border-color: rgba(37, 99, 235, 0.35);
+  transform: translate3d(0, -1px, 0);
+}
+
+.topbar-menu-btn:active {
+  transform: scale(0.95);
+}
+
+/* Breadcrumb Pill */
+.topbar-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+}
+
+.topbar-crumb-root {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.topbar-crumb-sep {
+  color: #94a3b8;
+}
+
+.topbar-crumb-current {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0b1e36;
+  letter-spacing: -0.01em;
+}
+
+/* Live Date Pill */
+.topbar-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.topbar-status-pill.is-clickable {
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.topbar-status-pill.is-clickable:hover {
+  background: #ffffff;
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #1d4ed8;
+  transform: translate3d(0, -1px, 0);
+}
+
+.topbar-status-pill.is-active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.38);
+  color: #1d4ed8;
+}
+
+.topbar-date-icon {
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+/* User Profile Pill */
+.topbar-profile-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 12px 0 6px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.topbar-profile-card:hover {
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.topbar-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0f3554 0%, #2563eb 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.topbar-profile-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.topbar-profile-name {
+  font-family: var(--font-display);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.topbar-profile-role {
+  font-size: 0.67rem;
+  font-weight: 500;
+  color: #1d4ed8;
+}
+
+.topbar-password-icon-btn,
+.topbar-logout-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.62);
+  color: #334155;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.topbar-password-icon-btn:hover,
+.topbar-password-icon-btn.is-active {
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.38);
+  background: #ffffff;
+  transform: translate3d(0, -1px, 0);
+}
+
+.topbar-logout-icon-btn:hover {
+  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(254, 226, 226, 0.88);
+  transform: translate3d(0, -1px, 0);
+}
+
+.topbar-logout-icon-btn:active {
+  transform: scale(0.95);
+}
+
+/* WhatsApp Status Pill */
+.topbar-wa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(15, 53, 84, 0.14);
+  background: rgba(255, 255, 255, 0.7);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.topbar-wa-pill:hover {
+  background: #ffffff;
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #047857;
+  transform: translate3d(0, -1px, 0);
+}
+
+.topbar-wa-pill.is-connected {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #047857;
+}
+
+.topbar-wa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.topbar-wa-pill.is-connected .topbar-wa-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+@media (max-width: 1024px) {
+  .topbar-status-pill,
+  .topbar-crumb-root,
+  .topbar-crumb-sep {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .crm-topbar {
+    margin: 10px 16px 0;
+    padding: 0 10px;
+  }
+
+  .topbar-profile-meta,
+  .topbar-breadcrumb {
+    display: none;
+  }
+
+  .topbar-profile-card {
+    padding: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-topbar {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

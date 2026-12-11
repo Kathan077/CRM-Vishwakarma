@@ -1,0 +1,40 @@
+.followup-entity-sub {
+  font-weight: 600;
+  opacity: 0.84;
+}
+
+.followup-pipeline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(15, 53, 84, 0.045);
+  border: 1px solid rgba(15, 53, 84, 0.09);
+}
+
+.followup-pipeline-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.followup-pipeline-current svg {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.followup-pipeline-control .glass-select-trigger {
+  height: 34px;
+  padding: 0 11px;
+  font-size: 0.76rem;
+  border-radius: 10px;
+}
+

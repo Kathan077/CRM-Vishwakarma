@@ -1,0 +1,81 @@
+.company-detail-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.company-detail-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 76px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 53, 84, 0.1);
+  box-shadow: 0 6px 16px -6px rgba(15, 53, 84, 0.14);
+  color: var(--text-muted);
+  overflow: hidden;
+}
+
+.company-detail-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+}
+
+.company-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.company-dl > div {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 12px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(15, 53, 84, 0.08);
+}
+
+.company-dl > div:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.company-dl dt {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.company-dl dd {
+  margin: 0;
+  font-size: 0.855rem;
+  color: #081526;
+  font-weight: 500;
+}
+
+.company-dl code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #0f3554;
+  background-color: rgba(37, 99, 235, 0.1);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+
+.company-terms-pre {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+@media (max-width: 600px) {
+  .company-dl > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
