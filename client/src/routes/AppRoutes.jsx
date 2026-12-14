@@ -21,6 +21,11 @@ import CustomerListPage from '../pages/customers/CustomerListPage.jsx';
 import DashboardRouterPage from '../pages/dashboard/DashboardRouterPage.jsx';
 import FollowUpsPage from '../pages/followups/FollowUpsPage.jsx';
 import LabelsPage from '../pages/labels/LabelsPage.jsx';
+import BankClosingMasterPage from '../pages/masters/BankClosingMasterPage.jsx';
+import PaymentTermsMasterPage from '../pages/masters/PaymentTermsMasterPage.jsx';
+import SourcesIndustryMasterPage from '../pages/masters/SourcesIndustryMasterPage.jsx';
+import SpecPresetsMasterPage from '../pages/masters/SpecPresetsMasterPage.jsx';
+import WhatsAppSetupMasterPage from '../pages/masters/WhatsAppSetupMasterPage.jsx';
 import AssignmentRulesPage from '../pages/leads/AssignmentRulesPage.jsx';
 import LeadDetailPage from '../pages/leads/LeadDetailPage.jsx';
 import LeadFormPage from '../pages/leads/LeadFormPage.jsx';
@@ -115,6 +120,17 @@ function RequirePermission({ module, action = 'view' }) {
     return <MobileViewOnlyNotice />;
   }
   if (!can(module, action)) {
+    return <Navigate to={ROUTES.HOME} replace />;
+  }
+  return <Outlet />;
+}
+
+function RequireAnyPermission({ modules = [], action = 'view' }) {
+  const { can, isMobileReadOnly } = usePermission();
+  if (isMobileReadOnly && action !== 'view') {
+    return <MobileViewOnlyNotice />;
+  }
+  if (!modules.some((m) => can(m, action))) {
     return <Navigate to={ROUTES.HOME} replace />;
   }
   return <Outlet />;
@@ -217,6 +233,30 @@ export default function AppRoutes() {
           </Route>
           <Route element={<RequirePermission module={MODULES.REPORTS} action="view" />}>
             <Route path={ROUTES.REPORTS} element={<CompanyReportsPage />} />
+          </Route>
+          <Route
+            element={
+              <RequireAnyPermission modules={[MODULES.CONTACTS, MODULES.LEADS]} action="view" />
+            }
+          >
+            <Route path={ROUTES.MASTERS_SOURCES} element={<SourcesIndustryMasterPage />} />
+          </Route>
+          <Route element={<RequirePermission module={MODULES.PRODUCTS} action="view" />}>
+            <Route path={ROUTES.MASTERS_SPEC_PRESETS} element={<SpecPresetsMasterPage />} />
+          </Route>
+          <Route
+            element={
+              <RequireAnyPermission
+                modules={[MODULES.QUOTATIONS, MODULES.PRODUCTS]}
+                action="view"
+              />
+            }
+          >
+            <Route path={ROUTES.MASTERS_PAYMENT_TERMS} element={<PaymentTermsMasterPage />} />
+            <Route path={ROUTES.MASTERS_BANK_CLOSING} element={<BankClosingMasterPage />} />
+          </Route>
+          <Route element={<RequireRole roles={[ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN, ROLES.MANAGER]} />}>
+            <Route path={ROUTES.MASTERS_WHATSAPP} element={<WhatsAppSetupMasterPage />} />
           </Route>
           <Route path={ROUTES.CHANGE_PASSWORD} element={<ChangePasswordPage />} />
           <Route path={ROUTES.UNAUTHORIZED} element={<UnauthorizedPage />} />

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Barcode,
   Box,
   Image,
+  IndianRupee,
+  Landmark,
   Maximize2,
   Plus,
   RefreshCw,
@@ -46,6 +49,7 @@ import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
 import { companyService } from '../../services/companyService.js';
 import { leadService } from '../../services/leadService.js';
+import { masterOptionService } from '../../services/masterOptionService.js';
 import { productService } from '../../services/productService.js';
 import { quotationService } from '../../services/quotationService.js';
 import { formatINR, resolveAssetUrl } from '../../utils/formatters.js';
@@ -95,17 +99,43 @@ const snapshotFromLead = (lead) => {
   };
 };
 
+const DEFAULT_CLOSING_NOTE =
+  'We hope and trust that our offer is in line with your requirement and we now look forward to the pleasure of receiving your valuable order.\nThanking you and assuring you of our best product quality and services at all times.';
+
+const buildBankDetailsSnapshot = (sourceBank = {}, fallbackCompanyName = '') => ({
+  accountName: sourceBank?.accountName || fallbackCompanyName || '',
+  accountType: sourceBank?.accountType || 'Current Account',
+  bankName: sourceBank?.bankName || '',
+  branch: sourceBank?.branch || '',
+  accountNumber: sourceBank?.accountNumber || '',
+  ifscCode: sourceBank?.ifscCode || '',
+  swiftCode: sourceBank?.swiftCode || '',
+  branchAddress: sourceBank?.branchAddress || ''
+});
+
+const parseBankTemplateValue = (rawValue, fallbackCompanyName = '') => {
+  if (!rawValue) return buildBankDetailsSnapshot({}, fallbackCompanyName);
+  try {
+    const parsed = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
+    return buildBankDetailsSnapshot(parsed, fallbackCompanyName);
+  } catch {
+    return buildBankDetailsSnapshot({}, fallbackCompanyName);
+  }
+};
+
 const createEmptyLine = () => ({
   productId: null,
   productName: '',
+  sku: '',
   hsnCode: '',
   description: '',
   subSections: [],
   quantity: 1,
   unit: 'SET',
-  unitPrice: 0,
+  unitPrice: '',
   discountPercent: 0,
-  gstRate: 18
+  gstRate: 18,
+  saveToCatalog: true
 });
 
 export default function QuotationFormPage() {
@@ -128,6 +158,11 @@ export default function QuotationFormPage() {
   const [specPresets, setSpecPresets] = useState([]);
   const [paymentTermsOptions, setPaymentTermsOptions] = useState([]);
   const [savingPaymentTerm, setSavingPaymentTerm] = useState(false);
+  const [commercialTermsTemplates, setCommercialTermsTemplates] = useState([]);
+  const [closingTemplates, setClosingTemplates] = useState([]);
+  const [bankTemplates, setBankTemplates] = useState([]);
+  const [newCommTitle, setNewCommTitle] = useState('');
+  const [savingCommTpl, setSavingCommTpl] = useState(false);
   const [revisionBanner, setRevisionBanner] = useState(null);
   const [revisionType, setRevisionType] = useState(() =>
     isRevisionMode ? reviseModeParam : 'STANDARD'
@@ -159,7 +194,11 @@ export default function QuotationFormPage() {
   const [paymentTerms, setPaymentTerms] = useState(DEFAULT_PAYMENT_TERMS);
   const [deliveryTime, setDeliveryTime] = useState(DEFAULT_DELIVERY_TIME);
   const [termsAndConditions, setTermsAndConditions] = useState(DEFAULT_COMMERCIAL_TERMS);
+  const [closingNote, setClosingNote] = useState(DEFAULT_CLOSING_NOTE);
   const [signatoryName, setSignatoryName] = useState(actor?.name || '');
+  const [signatoryPhone, setSignatoryPhone] = useState('');
+  const [signatoryEmail, setSignatoryEmail] = useState('');
+  const [bankDetails, setBankDetails] = useState(() => buildBankDetailsSnapshot());
   const [notes, setNotes] = useState('');
   const [logoDisplay, setLogoDisplay] = useState('logo');
   const [customLogoPath, setCustomLogoPath] = useState('');
@@ -180,19 +219,31 @@ export default function QuotationFormPage() {
     const loadAll = async () => {
       setLoading(true);
       try {
-        const [leadData, prodData, specPresetsList, paymentTermsList, quoteData] = await Promise.all([
-          leadService.listLeads({ page: 1, limit: 200 }).catch(() => ({ items: [] })),
-          productService.listProducts({ page: 1, limit: 150, isActive: 'true' }).catch(() => ({ items: [] })),
-          productService.listSpecPresets().catch(() => []),
-          productService.listPaymentTerms().catch(() => []),
-          sourceQuoteId ? quotationService.getQuotation(sourceQuoteId) : Promise.resolve(null)
-        ]);
+        const [leadData, prodData, specPresetsList, paymentTermsList, masterOptData, quoteData] =
+          await Promise.all([
+            leadService.listLeads({ page: 1, limit: 200 }).catch(() => ({ items: [] })),
+            productService.listProducts({ page: 1, limit: 150, isActive: 'true' }).catch(() => ({ items: [] })),
+            productService.listSpecPresets().catch(() => []),
+            productService.listPaymentTerms().catch(() => []),
+            masterOptionService.listOptions().catch(() => ({ items: [], grouped: {} })),
+            sourceQuoteId ? quotationService.getQuotation(sourceQuoteId) : Promise.resolve(null)
+          ]);
 
         if (!active) return;
         setLeads(leadData.items || []);
         setProducts(prodData.items || []);
         setSpecPresets(Array.isArray(specPresetsList) ? specPresetsList : []);
         setPaymentTermsOptions(Array.isArray(paymentTermsList) ? paymentTermsList : []);
+        const groupedOpts = masterOptData?.grouped || {};
+        setCommercialTermsTemplates(
+          Array.isArray(groupedOpts.COMMERCIAL_TERM) ? groupedOpts.COMMERCIAL_TERM : []
+        );
+        setClosingTemplates(
+          Array.isArray(groupedOpts.CLOSING_NOTE) ? groupedOpts.CLOSING_NOTE : []
+        );
+        setBankTemplates(
+          Array.isArray(groupedOpts.BANK_DETAIL) ? groupedOpts.BANK_DETAIL : []
+        );
 
         if (quoteData) {
           const loadedValidity = quoteData.validForLabel || '30 Days';
@@ -272,6 +323,7 @@ export default function QuotationFormPage() {
               ? quoteData.items.map((it) => ({
                   productId: it.productId || null,
                   productName: it.productName || '',
+                  sku: it.sku || '',
                   hsnCode: it.hsnCode || '',
                   description: it.description || '',
                   subSections: cloneSubSections(it.subSections),
@@ -279,7 +331,8 @@ export default function QuotationFormPage() {
                   unit: it.unit || 'SET',
                   unitPrice: it.unitPrice ?? 0,
                   discountPercent: it.discountPercent ?? 0,
-                  gstRate: it.gstRate ?? 18
+                  gstRate: it.gstRate ?? 18,
+                  saveToCatalog: !it.productId
                 }))
               : [createEmptyLine()]
           );
@@ -296,9 +349,22 @@ export default function QuotationFormPage() {
               activeCompany.termsAndConditions ||
               DEFAULT_COMMERCIAL_TERMS
           );
+          setClosingNote(
+            quoteData.closingNote && String(quoteData.closingNote).trim()
+              ? quoteData.closingNote
+              : DEFAULT_CLOSING_NOTE
+          );
           setSignatoryName(quoteData.signatoryName || actor?.name || '');
+          setSignatoryPhone(quoteData.signatoryPhone || activeCompany?.phone || '');
+          setSignatoryEmail(quoteData.signatoryEmail || activeCompany?.email || '');
+          setBankDetails(
+            buildBankDetailsSnapshot(
+              quoteData.companySnapshot?.bankDetails || activeCompany?.bankDetails,
+              activeCompany?.name
+            )
+          );
           setNotes(quoteData.notes || '');
-          setLogoDisplay(quoteData.companySnapshot?.logoDisplay || 'logo');
+          setLogoDisplay('logo');
           setCustomLogoPath(quoteData.companySnapshot?.logoPath || activeCompany?.logoPath || '');
         } else {
           setRevisionBanner(null);
@@ -306,6 +372,12 @@ export default function QuotationFormPage() {
           setShowDiscount(false);
           setCustomLogoPath(activeCompany?.logoPath || '');
           setDeliveryTime(activeCompany?.defaultDeliveryTime || DEFAULT_DELIVERY_TIME);
+          setClosingNote(DEFAULT_CLOSING_NOTE);
+          setSignatoryPhone(activeCompany?.phone || '');
+          setSignatoryEmail(activeCompany?.email || '');
+          setBankDetails(
+            buildBankDetailsSnapshot(activeCompany?.bankDetails, activeCompany?.name)
+          );
           if (activeCompany?.termsAndConditions && activeCompany.termsAndConditions.length > 140) {
             setTermsAndConditions(activeCompany.termsAndConditions);
           }
@@ -403,6 +475,7 @@ export default function QuotationFormPage() {
     const newLine = {
       productId: prod._id,
       productName: prod.name,
+      sku: prod.sku || '',
       hsnCode: prod.hsnCode || '',
       description: prod.description || '',
       subSections: cloneSubSections(prod.subSections),
@@ -410,7 +483,8 @@ export default function QuotationFormPage() {
       unit: prod.unit || 'SET',
       unitPrice: Number(prod.basePrice || 0),
       discountPercent: 0,
-      gstRate: Number(prod.gstRate ?? 18)
+      gstRate: Number(prod.gstRate ?? 18),
+      saveToCatalog: false
     };
 
     setItems((prev) => {
@@ -459,6 +533,36 @@ export default function QuotationFormPage() {
       toast.error(err.message || 'Unable to save payment term.');
     } finally {
       setSavingPaymentTerm(false);
+    }
+  };
+
+  const handleSaveCommercialTemplate = async () => {
+    const cleanTitle = String(newCommTitle || '').trim();
+    const cleanBody = String(termsAndConditions || '').trim();
+    if (cleanTitle.length < 2) {
+      toast.error('Please enter a Template Name (min 2 characters).');
+      return;
+    }
+    if (cleanBody.length < 10) {
+      toast.error('Commercial Terms & Conditions text is too short to save.');
+      return;
+    }
+    setSavingCommTpl(true);
+    try {
+      const created = await masterOptionService.createOption(
+        'COMMERCIAL_TERM',
+        cleanTitle,
+        cleanBody
+      );
+      setCommercialTermsTemplates((prev) =>
+        [...prev, created].sort((a, b) => a.label.localeCompare(b.label))
+      );
+      setNewCommTitle('');
+      toast.success(`"${created.label}" saved to Commercial T&C Master!`);
+    } catch (err) {
+      toast.error(err.message || 'Unable to save T&C template.');
+    } finally {
+      setSavingCommTpl(false);
     }
   };
 
@@ -532,6 +636,7 @@ export default function QuotationFormPage() {
         logoPath: customLogoPath || activeCompany?.logoPath || '',
         headerImagePath: activeCompany?.headerImagePath || '',
         footerImagePath: activeCompany?.footerImagePath || '',
+        bankDetails,
         logoDisplay
       },
       customerSnapshot,
@@ -539,12 +644,16 @@ export default function QuotationFormPage() {
       paymentTerms,
       deliveryTime,
       termsAndConditions,
-      signatoryName
+      closingNote,
+      signatoryName,
+      signatoryPhone,
+      signatoryEmail
     }),
     [
       quotationNumber,
       activeCompany,
       customLogoPath,
+      bankDetails,
       logoDisplay,
       customRefNo,
       quotationDate,
@@ -557,7 +666,10 @@ export default function QuotationFormPage() {
       paymentTerms,
       deliveryTime,
       termsAndConditions,
-      signatoryName
+      closingNote,
+      signatoryName,
+      signatoryPhone,
+      signatoryEmail
     ]
   );
 
@@ -592,6 +704,10 @@ export default function QuotationFormPage() {
         items: validItems.map((it) => ({
           productId: it.productId || null,
           productName: it.productName.trim(),
+          sku: String(it.sku || '')
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, '-'),
           hsnCode: String(it.hsnCode || '').trim(),
           description: String(it.description || '').trim(),
           subSections: normalizeSubSections(it.subSections),
@@ -599,14 +715,19 @@ export default function QuotationFormPage() {
           unit: it.unit || 'SET',
           unitPrice: Number(it.unitPrice || 0),
           discountPercent: showDiscount ? Number(it.discountPercent || 0) : 0,
-          gstRate: Number(it.gstRate ?? 18)
+          gstRate: Number(it.gstRate ?? 18),
+          saveToCatalog: it.productId ? false : it.saveToCatalog !== false
         })),
         packingPercent: Number(packingPercent || 0),
         receivedAmount: Number(receivedAmount || 0),
         paymentTerms: paymentTerms.trim(),
         deliveryTime: deliveryTime.trim(),
         termsAndConditions: termsAndConditions.trim(),
+        closingNote: closingNote.trim(),
         signatoryName: signatoryName.trim(),
+        signatoryPhone: signatoryPhone.trim(),
+        signatoryEmail: signatoryEmail.trim(),
+        bankDetails,
         logoDisplay,
         logoPath: customLogoPath || activeCompany?.logoPath || '',
         headerImagePath: activeCompany?.headerImagePath || '',
@@ -622,13 +743,29 @@ export default function QuotationFormPage() {
       if (isEditMode) {
         if (targetStatus) payload.status = targetStatus;
         const updated = await quotationService.updateQuotation(id, payload);
-        toast.success(`Quotation ${updated.customRefNo || updated.quotationNumber} saved.`);
+        const addedCount = Array.isArray(updated?.autoAddedProducts)
+          ? updated.autoAddedProducts.length
+          : 0;
+        const refLabel = updated.customRefNo || updated.quotationNumber;
+        toast.success(
+          addedCount > 0
+            ? `Quotation ${refLabel} saved & ${addedCount} new product${addedCount > 1 ? 's' : ''} added to Products Catalog.`
+            : `Quotation ${refLabel} saved.`
+        );
         notifySaved(updated);
         navigate(`/quotations/${updated._id}`);
       } else {
         payload.status = targetStatus || 'DRAFT';
         const created = await quotationService.createQuotation(payload);
-        toast.success(`Quotation ${created.customRefNo || created.quotationNumber} created!`);
+        const addedCount = Array.isArray(created?.autoAddedProducts)
+          ? created.autoAddedProducts.length
+          : 0;
+        const refLabel = created.customRefNo || created.quotationNumber;
+        toast.success(
+          addedCount > 0
+            ? `Quotation ${refLabel} created & ${addedCount} new product${addedCount > 1 ? 's' : ''} added to Products Catalog!`
+            : `Quotation ${refLabel} created!`
+        );
         notifySaved(created);
         navigate(`/quotations/${created._id}`);
       }
@@ -949,9 +1086,7 @@ export default function QuotationFormPage() {
                   </span>
                   <div className="qbuilder-logo-modes">
                     {[
-                      { key: 'logo', label: 'Logo' },
-                      { key: 'both', label: 'Logo + Name' },
-                      { key: 'text', label: 'Name Only' }
+                      { key: 'logo', label: 'Logo' }
                     ].map((opt) => (
                       <button
                         key={opt.key}
@@ -1175,6 +1310,23 @@ export default function QuotationFormPage() {
                       <span className="qbuilder-item-num">
                         Sr. {String(idx + 1).padStart(2, '0')}
                       </span>
+                      {row.productId ? (
+                        <span className="qbuilder-catalog-badge">In Catalog</span>
+                      ) : (
+                        <label
+                          className="qbuilder-save-catalog-toggle"
+                          title="Automatically add this custom product to Products Catalog when quotation saves"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={row.saveToCatalog !== false}
+                            onChange={(e) =>
+                              handleItemChange(idx, 'saveToCatalog', e.target.checked)
+                            }
+                          />
+                          <span>Save to Products Catalog</span>
+                        </label>
+                      )}
                       <span className="qbuilder-item-total">
                         Taxable: {formatINR(calc.taxableAmount || 0)}
                       </span>
@@ -1188,14 +1340,30 @@ export default function QuotationFormPage() {
                       </button>
                     </div>
 
+                    <FormInput
+                      name={`item-name-${idx}`}
+                      label="Item / Product Title"
+                      value={row.productName}
+                      onChange={(e) => handleItemChange(idx, 'productName', e.target.value)}
+                      placeholder="e.g. 65MM PLAIN SCREW BARREL SET"
+                      required
+                    />
+
                     <div className="qbuilder-fields-grid-2">
                       <FormInput
-                        name={`item-name-${idx}`}
-                        label="Item / Product Title"
-                        value={row.productName}
-                        onChange={(e) => handleItemChange(idx, 'productName', e.target.value)}
-                        placeholder="e.g. 65MM PLAIN SCREW BARREL SET"
-                        required
+                        name={`item-sku-${idx}`}
+                        label="SKU / Code (Optional)"
+                        icon={Barcode}
+                        value={row.sku || ''}
+                        onChange={(e) =>
+                          handleItemChange(
+                            idx,
+                            'sku',
+                            e.target.value.toUpperCase().replace(/\s+/g, '-')
+                          )
+                        }
+                        placeholder="Auto-generated if blank"
+                        disabled={Boolean(row.productId)}
                       />
 
                       <FormInput
@@ -1207,26 +1375,9 @@ export default function QuotationFormPage() {
                       />
                     </div>
 
-                    <TechnicalSpecsBuilder
-                      compact
-                      subSections={row.subSections || []}
-                      onChange={(nextSub) => handleItemChange(idx, 'subSections', nextSub)}
-                      presets={specPresets}
-                      defaultPresetTitle={row.productName}
-                      onSavePreset={handleSaveSpecPresetForRow(row)}
-                      title="Technical Specifications (e.g. SCREW, BARREL)"
-                    />
-
-                    <FormTextarea
-                      name={`item-desc-${idx}`}
-                      label="Product Remarks / Notes (Optional)"
-                      value={row.description}
-                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      placeholder="Optional extra technical note printed below specifications"
-                      rows={2}
-                    />
-
-                    <div className="qbuilder-item-nums-grid">
+                    <div
+                      className={`qbuilder-item-nums-grid ${showDiscount ? 'has-discount' : ''}`}
+                    >
                       <FormInput
                         name={`item-qty-${idx}`}
                         label="Qty"
@@ -1249,12 +1400,15 @@ export default function QuotationFormPage() {
 
                       <FormInput
                         name={`item-rate-${idx}`}
-                        label="Unit Rate (INR)"
+                        label="Unit Price (INR)"
+                        icon={IndianRupee}
                         type="number"
                         min="0"
                         step="0.01"
                         value={row.unitPrice}
                         onChange={(e) => handleItemChange(idx, 'unitPrice', e.target.value)}
+                        placeholder="0.00"
+                        required
                       />
 
                       {showDiscount && (
@@ -1279,6 +1433,25 @@ export default function QuotationFormPage() {
                         required
                       />
                     </div>
+
+                    <TechnicalSpecsBuilder
+                      compact
+                      subSections={row.subSections || []}
+                      onChange={(nextSub) => handleItemChange(idx, 'subSections', nextSub)}
+                      presets={specPresets}
+                      defaultPresetTitle={row.productName}
+                      onSavePreset={handleSaveSpecPresetForRow(row)}
+                      title="Technical Specifications (e.g. SCREW, BARREL)"
+                    />
+
+                    <FormTextarea
+                      name={`item-desc-${idx}`}
+                      label="Product Remarks / Notes (Optional)"
+                      value={row.description}
+                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                      placeholder="Optional extra technical note printed below specifications"
+                      rows={2}
+                    />
                   </div>
                 );
               })}
@@ -1315,12 +1488,79 @@ export default function QuotationFormPage() {
               />
 
               <FormInput
+                name="signatoryPhone"
+                label="Signatory Mob. (Page 2)"
+                value={signatoryPhone}
+                onChange={(e) => setSignatoryPhone(e.target.value)}
+                placeholder="e.g. +91-7202074499"
+              />
+
+              <FormInput
+                name="signatoryEmail"
+                label="Signatory Email (Page 2)"
+                value={signatoryEmail}
+                onChange={(e) => setSignatoryEmail(e.target.value)}
+                placeholder="e.g. info@company.com"
+              />
+
+              <FormInput
                 name="notes"
                 label="Internal Notes (Not printed on PDF)"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Optional internal note for team / approver"
               />
+            </div>
+
+            <div className="qbuilder-payment-terms-box">
+              <FormSelect
+                name="commercialTermsTemplate"
+                label="Commercial Terms & Conditions Template (Master Selection)"
+                value={
+                  commercialTermsTemplates.find(
+                    (tpl) =>
+                      String(tpl.value || '').trim() === String(termsAndConditions || '').trim()
+                  )?._id || ''
+                }
+                onChange={(e) => {
+                  const found = commercialTermsTemplates.find(
+                    (tpl) => String(tpl._id) === String(e.target.value)
+                  );
+                  if (found) setTermsAndConditions(found.value || '');
+                }}
+                options={commercialTermsTemplates.map((tpl) => ({
+                  value: tpl._id,
+                  label: tpl.label
+                }))}
+                placeholder="Select saved Commercial T&C from Master or edit freely below..."
+                searchPlaceholder="Search T&C template (Domestic, Export, Spare Parts)..."
+              />
+              <div className="qbuilder-payment-custom-row">
+                <input
+                  type="text"
+                  value={newCommTitle}
+                  onChange={(e) => setNewCommTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveCommercialTemplate();
+                    }
+                  }}
+                  placeholder="Optional: Type a template name to save current T&C to Master..."
+                  className="qbuilder-native-input"
+                />
+                {newCommTitle.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    className="qbuilder-inline-save-btn"
+                    onClick={handleSaveCommercialTemplate}
+                    disabled={savingCommTpl}
+                  >
+                    <Save size={13} />
+                    <span>{savingCommTpl ? 'Saving...' : 'Save to Master'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <FormTextarea
@@ -1330,6 +1570,157 @@ export default function QuotationFormPage() {
               onChange={(e) => setTermsAndConditions(e.target.value)}
               rows={8}
             />
+
+            <div className="qbuilder-payment-terms-box">
+              <div className="qbuilder-fields-grid-2">
+                <div>
+                  <FormSelect
+                    name="closingNoteMaster"
+                    label="Closing Message (Master Selection)"
+                    value={
+                      closingTemplates.find(
+                        (tpl) => String(tpl.value || '').trim() === String(closingNote || '').trim()
+                      )?._id || (String(closingNote || '').trim() ? '__CUSTOM_CLOSING__' : '')
+                    }
+                    onChange={(e) => {
+                      const val = String(e.target.value || '');
+                      if (val === '__CUSTOM_CLOSING__') return;
+                      const found = closingTemplates.find((tpl) => String(tpl._id) === val);
+                      if (found) setClosingNote(found.value || DEFAULT_CLOSING_NOTE);
+                    }}
+                    options={[
+                      ...closingTemplates.map((tpl) => ({
+                        value: tpl._id,
+                        label: tpl.label
+                      })),
+                      ...(String(closingNote || '').trim() &&
+                      !closingTemplates.some(
+                        (tpl) => String(tpl.value || '').trim() === String(closingNote || '').trim()
+                      )
+                        ? [{ value: '__CUSTOM_CLOSING__', label: 'Saved Quote Message (Current)' }]
+                        : [])
+                    ]}
+                    placeholder="Select Closing Message from Master..."
+                    searchPlaceholder="Search closing message (Standard, Export, Spare)..."
+                  />
+                  <div
+                    style={{
+                      marginTop: '6px',
+                      fontSize: '0.76rem',
+                      color: '#475569',
+                      lineHeight: 1.4,
+                      background: 'rgba(255,255,255,0.75)',
+                      padding: '8px 10px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(15, 53, 84, 0.08)'
+                    }}
+                  >
+                    {closingNote || DEFAULT_CLOSING_NOTE}
+                  </div>
+                </div>
+
+                <div>
+                  {(() => {
+                    const companyDefaultBank = buildBankDetailsSnapshot(
+                      activeCompany?.bankDetails,
+                      activeCompany?.name
+                    );
+                    const bankDropdownItems = [
+                      ...bankTemplates.map((tpl) => ({
+                        value: String(tpl._id),
+                        label: tpl.label || 'Saved Bank Account',
+                        snapshot: parseBankTemplateValue(tpl.value, activeCompany?.name)
+                      })),
+                      {
+                        value: '__COMPANY_DEFAULT__',
+                        label: companyDefaultBank.bankName
+                          ? `Company Default (${companyDefaultBank.bankName})`
+                          : 'Company Default Bank',
+                        snapshot: companyDefaultBank
+                      }
+                    ];
+                    const matchedBank = bankDropdownItems.find(
+                      (item) =>
+                        String(item.snapshot.accountNumber || '').trim() ===
+                          String(bankDetails.accountNumber || '').trim() &&
+                        String(item.snapshot.bankName || '').trim() ===
+                          String(bankDetails.bankName || '').trim() &&
+                        String(item.snapshot.ifscCode || '').trim() ===
+                          String(bankDetails.ifscCode || '').trim()
+                    );
+                    const hasCurrentBank = Boolean(
+                      bankDetails.bankName || bankDetails.accountNumber
+                    );
+                    const finalOptions =
+                      !matchedBank && hasCurrentBank
+                        ? [
+                            ...bankDropdownItems,
+                            {
+                              value: '__SAVED_BANK__',
+                              label: `Saved Quote Bank (${bankDetails.bankName || bankDetails.accountNumber})`,
+                              snapshot: bankDetails
+                            }
+                          ]
+                        : bankDropdownItems;
+                    const selectedBankValue = matchedBank
+                      ? matchedBank.value
+                      : hasCurrentBank
+                        ? '__SAVED_BANK__'
+                        : '__COMPANY_DEFAULT__';
+
+                    return (
+                      <>
+                        <FormSelect
+                          name="bankDetailsMaster"
+                          label="Bank Details for Page 2 (Master Selection)"
+                          value={selectedBankValue}
+                          onChange={(e) => {
+                            const found = finalOptions.find(
+                              (opt) => String(opt.value) === String(e.target.value)
+                            );
+                            if (found) setBankDetails(found.snapshot);
+                          }}
+                          options={finalOptions.map((opt) => ({
+                            value: opt.value,
+                            label: opt.label
+                          }))}
+                          placeholder="Select Bank Details from Master..."
+                          searchPlaceholder="Search bank account (HDFC, ICICI, Export...)..."
+                        />
+                        <div
+                          className="qbuilder-bank-panel"
+                          style={{ marginTop: '6px', padding: '9px 11px' }}
+                        >
+                          <div className="qbuilder-bank-title" style={{ gap: '8px' }}>
+                            <Landmark size={15} />
+                            <div style={{ fontSize: '0.76rem', lineHeight: 1.45 }}>
+                              <strong style={{ display: 'block', fontSize: '0.78rem' }}>
+                                {bankDetails.accountName || activeCompany?.name || 'Beneficiary'} &bull;{' '}
+                                {bankDetails.bankName || 'Company Bank'}
+                              </strong>
+                              <span style={{ color: '#475569' }}>
+                                A/C: {bankDetails.accountNumber || '—'} &bull; IFSC:{' '}
+                                {bankDetails.ifscCode || '—'}
+                                {bankDetails.branch ? ` • ${bankDetails.branch}` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: '0.74rem',
+                  color: '#64748b',
+                  marginTop: '4px'
+                }}
+              >
+                Manage Bank Accounts &amp; Closing Messages from Master &rarr; Bank &amp; Closing.
+              </div>
+            </div>
           </section>
         </div>
 

@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
+  CalendarClock,
   List,
   MapPin,
   Phone,
   Plus,
   Route,
-  UserCheck,
-  X
+  UserCheck
 } from 'lucide-react';
 import Button from '../../components/common/Button.jsx';
 import CompanyScopePrompt from '../../components/common/CompanyScopePrompt.jsx';
@@ -28,6 +27,7 @@ import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
 import { leadService } from '../../services/leadService.js';
 import { userService } from '../../services/userService.js';
+import { formatAssigneesSummary } from '../../utils/formatters.js';
 import './LeadPipelinePage.css';
 
 export default function LeadPipelinePage() {
@@ -38,18 +38,12 @@ export default function LeadPipelinePage() {
   const toast = useToast();
 
   const isSalesEmployee = actor?.role === ROLES.SALES_EMPLOYEE;
-  const canEdit = can(MODULES.LEADS, 'edit');
 
   const [pipeline, setPipeline] = useState({});
   const [employees, setEmployees] = useState([]);
   const [assignedFilter, setAssignedFilter] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [movingLeadId, setMovingLeadId] = useState(null);
-  const [draggedLead, setDraggedLead] = useState(null);
-  const [pendingMove, setPendingMove] = useState(null);
-  const [moveRemark, setMoveRemark] = useState('');
-  const [moveLostReason, setMoveLostReason] = useState('');
 
   useEffect(() => {
     if (isAllCompaniesMode || !activeCompany?._id || isSalesEmployee) {
@@ -96,47 +90,6 @@ export default function LeadPipelinePage() {
     fetchPipeline();
   }, [fetchPipeline]);
 
-  const requestMoveStage = (lead, nextStage) => {
-    if (!canEdit || !nextStage || lead.status === nextStage) return;
-    setMoveRemark('');
-    setMoveLostReason('');
-    setPendingMove({ lead, nextStage });
-  };
-
-  const handleConfirmMoveStage = async (e) => {
-    e.preventDefault();
-    if (!pendingMove) return;
-    const { lead, nextStage } = pendingMove;
-    if (!moveRemark.trim()) {
-      toast.error('Please enter what was discussed before changing stage.');
-      return;
-    }
-
-    setMovingLeadId(lead._id);
-    try {
-      await leadService.updateLeadStatus(lead._id, {
-        status: nextStage,
-        remark: moveRemark.trim(),
-        lostReason: nextStage === 'Lost' ? moveLostReason.trim() : ''
-      });
-      setPipeline((prev) => {
-        const next = { ...prev };
-        next[lead.status] = (next[lead.status] || []).filter((item) => item._id !== lead._id);
-        const movedLead = { ...lead, status: nextStage };
-        next[nextStage] = [movedLead, ...(next[nextStage] || [])];
-        return next;
-      });
-      toast.success(`${lead.leadNumber} moved to "${nextStage}".`);
-      setPendingMove(null);
-      setMoveRemark('');
-      setMoveLostReason('');
-    } catch (err) {
-      toast.error(err.message || 'Failed to move stage.');
-    } finally {
-      setMovingLeadId(null);
-    }
-  };
-
   const filteredPipeline = useMemo(() => {
     const q = search.trim().toLowerCase();
     const out = {};
@@ -177,7 +130,7 @@ export default function LeadPipelinePage() {
         subtitle={
           isAllCompaniesMode
             ? 'Visual enquiry pipeline across 9 sales stages'
-            : `Drag or switch stages smoothly inside ${activeCompany?.name || 'your company'}`
+            : `View 9-stage enquiries in ${activeCompany?.name || 'your company'} — stage transitions are handled via Follow-ups`
         }
         actions={
           !isAllCompaniesMode && (
@@ -235,22 +188,7 @@ export default function LeadPipelinePage() {
                   const stageColor = LEAD_STATUS_COLORS[stage] || '#2563EB';
 
                   return (
-                    <section
-                      key={stage}
-                      className={`pipeline-column ${
-                        draggedLead && draggedLead.status !== stage ? 'is-drop-ready' : ''
-                      }`}
-                      onDragOver={(e) => {
-                        if (canEdit) e.preventDefault();
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (canEdit && draggedLead && draggedLead.status !== stage) {
-                          requestMoveStage(draggedLead, stage);
-                        }
-                        setDraggedLead(null);
-                      }}
-                    >
+                    <section key={stage} className="pipeline-column">
                       <header className="pipeline-col-header">
                         <div className="pipeline-col-title-wrap">
                           <span
@@ -267,15 +205,7 @@ export default function LeadPipelinePage() {
                           <div className="pipeline-col-empty">No leads in {stage}</div>
                         ) : (
                           stageLeads.map((lead) => (
-                            <article
-                              key={lead._id}
-                              draggable={canEdit}
-                              onDragStart={() => setDraggedLead(lead)}
-                              onDragEnd={() => setDraggedLead(null)}
-                              className={`pipeline-card ${
-                                movingLeadId === lead._id ? 'is-moving' : ''
-                              }`}
-                            >
+                            <article key={lead._id} className="pipeline-card">
                               <div className="pipeline-card-top">
                                 <span className="pipeline-card-code">{lead.leadNumber}</span>
                                 {lead.assignmentMode === 'AUTO' && (
@@ -320,17 +250,32 @@ export default function LeadPipelinePage() {
                               )}
 
                               <div className="pipeline-card-footer">
-                                <span className="pipeline-card-exec">
-                                  {lead.assignedToUser?.name || 'Unassigned'}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="pipeline-open-lead-btn"
-                                  onClick={() => navigate(`/leads/${lead._id}`)}
+                                <span
+                                  className="pipeline-card-exec"
+                                  title={formatAssigneesSummary(lead, { full: true })}
                                 >
-                                  <span>Open Lead</span>
-                                  <ArrowUpRight size={13} />
-                                </button>
+                                  {formatAssigneesSummary(lead)}
+                                </span>
+                                <div className="pipeline-card-actions">
+                                  <button
+                                    type="button"
+                                    className="pipeline-open-lead-btn is-followup"
+                                    onClick={() => navigate(`/follow-ups?leadId=${lead._id}`)}
+                                    title="Open in Follow-ups to update stage"
+                                  >
+                                    <CalendarClock size={12} />
+                                    <span>Follow-up</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="pipeline-open-lead-btn"
+                                    onClick={() => navigate(`/leads/${lead._id}`)}
+                                    title="View Lead details"
+                                  >
+                                    <span>View</span>
+                                    <ArrowUpRight size={12} />
+                                  </button>
+                                </div>
                               </div>
                             </article>
                           ))
@@ -344,92 +289,6 @@ export default function LeadPipelinePage() {
           )}
         </>
       )}
-
-      {pendingMove &&
-        createPortal(
-          <div
-            className="pipeline-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            onClick={() => !movingLeadId && setPendingMove(null)}
-          >
-            <form
-              className="pipeline-modal-card"
-              onSubmit={handleConfirmMoveStage}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="pipeline-modal-head">
-                <div>
-                  <h3>Confirm Stage Change</h3>
-                  <p>
-                    {pendingMove.lead.leadNumber} · {pendingMove.lead.customerOrCompanyName} →{' '}
-                    <strong>{pendingMove.nextStage}</strong>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="pipeline-modal-close"
-                  onClick={() => !movingLeadId && setPendingMove(null)}
-                  aria-label="Close modal"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              {pendingMove.nextStage === 'Lost' && (
-                <div className="pipeline-modal-field">
-                  <label htmlFor="pipeline-lost-reason">Lost Reason</label>
-                  <input
-                    id="pipeline-lost-reason"
-                    type="text"
-                    value={moveLostReason}
-                    onChange={(e) => setMoveLostReason(e.target.value)}
-                    placeholder="e.g. Price / Competitor / Requirement closed"
-                  />
-                </div>
-              )}
-
-              <div className="pipeline-modal-field">
-                <label htmlFor="pipeline-move-remark">What was discussed / Stage Note *</label>
-                <textarea
-                  id="pipeline-move-remark"
-                  rows={3}
-                  value={moveRemark}
-                  onChange={(e) => setMoveRemark(e.target.value)}
-                  placeholder="Enter follow-up discussion details before updating stage..."
-                  required
-                />
-              </div>
-
-              <div className="pipeline-modal-actions">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={ArrowUpRight}
-                  onClick={() => navigate(`/leads/${pendingMove.lead._id}`)}
-                >
-                  Open Full Lead Page
-                </Button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={Boolean(movingLeadId)}
-                    onClick={() => setPendingMove(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" loading={Boolean(movingLeadId)}>
-                    Confirm Move
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
     </div>
   );
 }

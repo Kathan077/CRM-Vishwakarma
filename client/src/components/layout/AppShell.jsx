@@ -17,6 +17,7 @@ export default function AppShell() {
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        onExpand={() => setSidebarOpen(true)}
       />
 
       <div className="crm-main-wrapper">

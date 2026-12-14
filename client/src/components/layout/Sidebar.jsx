@@ -1,15 +1,23 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   BellRing,
   BookUser,
   Building2,
+  ChevronDown,
   ClipboardList,
+  Factory,
+  FileCheck2,
   FileText,
+  FolderKanban,
   GitBranch,
+  Landmark,
+  Layers,
   LayoutDashboard,
   LogOut,
   MapPin,
+  MessageCircle,
   Package,
   PanelLeftClose,
   ShieldCheck,
@@ -28,27 +36,83 @@ import { usePermission } from '../../hooks/usePermission.js';
 import { resolveAssetUrl } from '../../utils/formatters.js';
 import './Sidebar.css';
 
-const NAV_ITEMS = [
+const MAIN_NAV_ITEMS = [
   { label: 'Dashboard', to: ROUTES.HOME, icon: LayoutDashboard, module: MODULES.DASHBOARD },
-  { label: 'Companies', to: ROUTES.COMPANIES, icon: Building2, roles: [ROLES.SUPER_ADMIN] },
   { label: 'Contacts', to: ROUTES.CONTACTS, icon: BookUser, module: MODULES.CONTACTS },
   { label: 'Leads', to: ROUTES.LEADS, icon: UserCheck, module: MODULES.LEADS },
   { label: 'Lead Pipeline', to: ROUTES.LEAD_PIPELINE, icon: GitBranch, module: MODULES.LEADS },
-  { label: 'Geo Assignment', to: ROUTES.ASSIGNMENT_RULES, icon: MapPin, module: MODULES.LEAD_ASSIGNMENT },
   { label: 'Customers', to: ROUTES.CUSTOMERS, icon: Users, module: MODULES.CUSTOMERS },
   { label: 'Follow-ups', to: ROUTES.FOLLOW_UPS, icon: BellRing, module: MODULES.FOLLOW_UPS },
-  { label: 'Products', to: ROUTES.PRODUCTS, icon: Package, module: MODULES.PRODUCTS },
   { label: 'Quotations', to: ROUTES.QUOTATIONS, icon: FileText, module: MODULES.QUOTATIONS },
-  { label: 'Orders', to: ROUTES.ORDERS, icon: ClipboardList, module: MODULES.ORDERS },
+  { label: 'Orders', to: ROUTES.ORDERS, icon: ClipboardList, module: MODULES.ORDERS }
+];
+
+const MASTER_NAV_ITEMS = [
+  { label: 'Companies', to: ROUTES.COMPANIES, icon: Building2, roles: [ROLES.SUPER_ADMIN] },
+  { label: 'Products', to: ROUTES.PRODUCTS, icon: Package, module: MODULES.PRODUCTS },
+  { label: 'Spec Presets', to: ROUTES.MASTERS_SPEC_PRESETS, icon: Layers, module: MODULES.PRODUCTS },
+  { label: 'Geo Assignment', to: ROUTES.ASSIGNMENT_RULES, icon: MapPin, module: MODULES.LEAD_ASSIGNMENT },
   { label: 'Custom Labels', to: ROUTES.LABELS, icon: Tag, module: MODULES.LABELS },
+  {
+    label: 'Sources & Industry',
+    to: ROUTES.MASTERS_SOURCES,
+    icon: Factory,
+    anyModules: [MODULES.CONTACTS, MODULES.LEADS]
+  },
+  {
+    label: 'Payment & Terms',
+    to: ROUTES.MASTERS_PAYMENT_TERMS,
+    icon: FileCheck2,
+    anyModules: [MODULES.QUOTATIONS, MODULES.PRODUCTS]
+  },
+  {
+    label: 'Bank & Closing',
+    to: ROUTES.MASTERS_BANK_CLOSING,
+    icon: Landmark,
+    anyModules: [MODULES.QUOTATIONS, MODULES.PRODUCTS]
+  },
+  {
+    label: 'WhatsApp Setup',
+    to: ROUTES.MASTERS_WHATSAPP,
+    icon: MessageCircle,
+    roles: [ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN, ROLES.MANAGER]
+  },
   { label: 'Users & Access', to: ROUTES.USERS, icon: ShieldCheck, module: MODULES.USERS },
   { label: 'Reports', to: ROUTES.REPORTS, icon: BarChart3, module: MODULES.REPORTS }
 ];
 
-export default function Sidebar({ isOpen, onClose }) {
+export default function Sidebar({ isOpen, onClose, onExpand }) {
   const { user, logout } = useAuth();
   const { activeCompany, isAllCompaniesMode } = useCompany();
   const { can } = usePermission();
+  const { pathname } = useLocation();
+  const masterSectionRef = useRef(null);
+
+  const canViewItem = (item) => {
+    if (item.roles && !item.roles.includes(user?.role)) return false;
+    if (item.module && !can(item.module, ACTIONS.VIEW)) return false;
+    if (item.anyModules && !item.anyModules.some((m) => can(m, ACTIONS.VIEW))) return false;
+    return true;
+  };
+
+  const visibleMainItems = MAIN_NAV_ITEMS.filter(canViewItem);
+  const visibleMasterItems = MASTER_NAV_ITEMS.filter(canViewItem);
+
+  const hasActiveMasterChild = useMemo(
+    () =>
+      visibleMasterItems.some((item) =>
+        pathname === item.to || pathname.startsWith(`${item.to}/`)
+      ),
+    [visibleMasterItems, pathname]
+  );
+
+  const [masterOpen, setMasterOpen] = useState(hasActiveMasterChild);
+
+  useEffect(() => {
+    if (hasActiveMasterChild) {
+      setMasterOpen(true);
+    }
+  }, [hasActiveMasterChild]);
 
   const resolvedSingleLogo = activeCompany?.logoPath
     ? resolveAssetUrl(activeCompany.logoPath)
@@ -56,16 +120,27 @@ export default function Sidebar({ isOpen, onClose }) {
       ? vishwakarmaExtrusionLogo
       : vishwakarmaPlastLogo;
 
-  const visibleItems = NAV_ITEMS.filter((item) => {
-    if (item.roles && !item.roles.includes(user?.role)) return false;
-    if (item.module && !can(item.module, ACTIONS.VIEW)) return false;
-    return true;
-  });
-
   const handleNavClick = () => {
     if (window.innerWidth <= 960) {
       onClose();
     }
+  };
+
+  const handleToggleMaster = () => {
+    if (!isOpen) {
+      onExpand?.();
+      setMasterOpen(true);
+      return;
+    }
+    setMasterOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        requestAnimationFrame(() => {
+          masterSectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        });
+      }
+      return next;
+    });
   };
 
   return (
@@ -124,23 +199,67 @@ export default function Sidebar({ isOpen, onClose }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Main CRM navigation">
-          {visibleItems.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === ROUTES.HOME || to === ROUTES.LEADS}
-              onClick={handleNavClick}
-              title={!isOpen ? label : undefined}
-              className={({ isActive }) =>
-                `sidebar-nav-link ${isActive ? 'is-active' : ''}`
-              }
-            >
-              <span className="sidebar-nav-icon">
-                <Icon size={18} strokeWidth={2} />
-              </span>
-              <span className="sidebar-nav-label">{label}</span>
-            </NavLink>
-          ))}
+          <div className="sidebar-main-links">
+            {visibleMainItems.map(({ label, to, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === ROUTES.HOME || to === ROUTES.LEADS}
+                onClick={handleNavClick}
+                title={!isOpen ? label : undefined}
+                className={({ isActive }) =>
+                  `sidebar-nav-link ${isActive ? 'is-active' : ''}`
+                }
+              >
+                <span className="sidebar-nav-icon">
+                  <Icon size={18} strokeWidth={2} />
+                </span>
+                <span className="sidebar-nav-label">{label}</span>
+              </NavLink>
+            ))}
+          </div>
+
+          {visibleMasterItems.length > 0 && (
+            <div ref={masterSectionRef} className="sidebar-master-section">
+              <button
+                type="button"
+                className={`sidebar-nav-link sidebar-master-trigger ${
+                  hasActiveMasterChild ? 'has-active-child' : ''
+                } ${masterOpen && isOpen ? 'is-expanded' : ''}`}
+                onClick={handleToggleMaster}
+                aria-expanded={masterOpen && isOpen}
+                title={!isOpen ? 'Master' : undefined}
+              >
+                <span className="sidebar-nav-icon">
+                  <FolderKanban size={18} strokeWidth={2} />
+                </span>
+                <span className="sidebar-nav-label">Master</span>
+                <span className="sidebar-master-chevron" aria-hidden="true">
+                  <ChevronDown size={15} />
+                </span>
+              </button>
+
+              {isOpen && masterOpen && (
+                <div className="sidebar-master-submenu" role="group" aria-label="Master pages">
+                  {visibleMasterItems.map(({ label, to, icon: Icon }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      onClick={handleNavClick}
+                      className={({ isActive }) =>
+                        `sidebar-master-link ${isActive ? 'is-active' : ''}`
+                      }
+                    >
+                      <span className="sidebar-master-icon">
+                        <Icon size={16} strokeWidth={2} />
+                      </span>
+                      <span className="sidebar-master-label">{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
 
         <div className="sidebar-footer">

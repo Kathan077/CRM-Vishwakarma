@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import FollowUpCalendarView from '../../components/followups/FollowUpCalendarView.jsx';
 import FollowUpCard, { STATUS_BADGE_MAP } from '../../components/followups/FollowUpCard.jsx';
+import WhatsAppQuickMessageModal from '../../components/whatsapp/WhatsAppQuickMessageModal.jsx';
+import { WA_TEMPLATE_CATEGORIES } from '../../utils/whatsappTemplates.js';
 import Button from '../../components/common/Button.jsx';
 import CompanyScopePrompt from '../../components/common/CompanyScopePrompt.jsx';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
@@ -97,6 +99,7 @@ export default function FollowUpsPage() {
     usePageScope();
   const activeView = searchParams.get('view') === 'calendar' ? 'calendar' : 'list';
   const initialLeadId = searchParams.get('leadId') || '';
+  const initialEditId = searchParams.get('editId') || '';
   const initialCompleteId = searchParams.get('completeId') || '';
 
   const { user: actor } = useAuth();
@@ -119,8 +122,11 @@ export default function FollowUpsPage() {
   const [calendarLoading, setCalendarLoading] = useState(false);
 
   const [leads, setLeads] = useState([]);
+  const [preloadedLead, setPreloadedLead] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [handledLeadParam, setHandledLeadParam] = useState('');
+  const [handledEditId, setHandledEditId] = useState('');
 
   const [bucket, setBucket] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -142,6 +148,7 @@ export default function FollowUpsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [whatsAppFollowUp, setWhatsAppFollowUp] = useState(null);
 
   const switchView = (nextView) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -193,17 +200,51 @@ export default function FollowUpsPage() {
   }, [loadCompanyRefs]);
 
   useEffect(() => {
-    if (!initialLeadId || leads.length === 0) return;
+    if (!initialLeadId || !activeCompany?._id || isAllCompaniesMode) {
+      setPreloadedLead(null);
+      return;
+    }
     const matched = leads.find((l) => String(l._id) === String(initialLeadId));
     if (matched) {
-      setForm((prev) => ({
-        ...prev,
-        targetType: 'lead',
-        leadId: matched._id,
-        leadStatus: matched.status || prev.leadStatus
-      }));
+      setPreloadedLead(matched);
+      if (handledLeadParam !== initialLeadId) {
+        setHandledLeadParam(initialLeadId);
+        setEntityFilter(`lead:${matched._id}`);
+        setForm((prev) => ({
+          ...prev,
+          targetType: 'lead',
+          leadId: matched._id,
+          leadStatus: matched.status || prev.leadStatus,
+          assignedTo:
+            !isSalesEmployee && matched.assignedTo ? String(matched.assignedTo) : prev.assignedTo
+        }));
+      }
+      return;
     }
-  }, [initialLeadId, leads]);
+
+    if (handledLeadParam === initialLeadId) return;
+    let active = true;
+    leadService
+      .getLead(initialLeadId)
+      .then((fetched) => {
+        if (!active || !fetched) return;
+        setPreloadedLead(fetched);
+        setHandledLeadParam(initialLeadId);
+        setEntityFilter(`lead:${fetched._id}`);
+        setForm((prev) => ({
+          ...prev,
+          targetType: 'lead',
+          leadId: fetched._id,
+          leadStatus: fetched.status || prev.leadStatus,
+          assignedTo:
+            !isSalesEmployee && fetched.assignedTo ? String(fetched.assignedTo) : prev.assignedTo
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialLeadId, leads, handledLeadParam, activeCompany?._id, isAllCompaniesMode, isSalesEmployee]);
 
   // Reset all state cleanly when active company switches
   useEffect(() => {
@@ -312,7 +353,13 @@ export default function FollowUpsPage() {
     fetchFollowUps();
     fetchCalendarData();
     loadCompanyRefs();
-  }, [fetchFollowUps, fetchCalendarData, loadCompanyRefs]);
+    if (initialLeadId) {
+      leadService
+        .getLead(initialLeadId)
+        .then((fetched) => fetched && setPreloadedLead(fetched))
+        .catch(() => {});
+    }
+  }, [fetchFollowUps, fetchCalendarData, loadCompanyRefs, initialLeadId]);
 
   const startCreate = (dateKeyOverride = '') => {
     setEditingItem(null);
@@ -386,8 +433,11 @@ export default function FollowUpsPage() {
     if (editingItem?.leadId && typeof editingItem.leadId === 'object') {
       return editingItem.leadId;
     }
-    return leads.find((l) => String(l._id) === String(form.leadId)) || null;
-  }, [form.targetType, form.leadId, leads, editingItem]);
+    return (
+      leads.find((l) => String(l._id) === String(form.leadId)) ||
+      (preloadedLead && String(preloadedLead._id) === String(form.leadId) ? preloadedLead : null)
+    );
+  }, [form.targetType, form.leadId, leads, editingItem, preloadedLead]);
 
   const selectedCustomerObj = useMemo(() => {
     if (form.targetType !== 'customer') return null;
@@ -508,6 +558,17 @@ export default function FollowUpsPage() {
       handleOpenCompleteModal(found);
     }
   }, [initialCompleteId, handledCompleteId, followUps]);
+
+  useEffect(() => {
+    if (!initialEditId || handledEditId === initialEditId || followUps.length === 0) {
+      return;
+    }
+    const found = followUps.find((f) => String(f._id) === String(initialEditId));
+    if (found) {
+      setHandledEditId(initialEditId);
+      startEdit(found);
+    }
+  }, [initialEditId, handledEditId, followUps]);
 
   const handleConfirmComplete = async (e) => {
     e.preventDefault();
@@ -813,14 +874,42 @@ export default function FollowUpsPage() {
         )}
 
         {selectedLeadObj && canEditLeadStageForLead(selectedLeadObj) && (
-          <FormSelect
-            name="leadStatus"
-            label="Lead Pipeline Stage"
-            icon={GitBranch}
-            value={form.leadStatus || selectedLeadObj.status}
-            onChange={handleField('leadStatus')}
-            options={pipelineStageOptions}
-          />
+          <div className="followup-stage-selector-block">
+            <div className="followup-stage-selector-head">
+              <span>Lead Pipeline Stage (9-Stage Progress)</span>
+              <strong>Current: {selectedLeadObj.status}</strong>
+            </div>
+            <div className="followup-stage-grid" role="group" aria-label="Select Lead Pipeline Stage">
+              {LEAD_STATUSES.map((st, idx) => {
+                const currentIdx = LEAD_STATUSES.indexOf(selectedLeadObj.status);
+                const selectedVal = form.leadStatus || selectedLeadObj.status;
+                const isSelected = selectedVal === st;
+                const isPassed =
+                  selectedLeadObj.status !== 'Lost' && st !== 'Lost' && currentIdx > idx;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`followup-stage-pill ${isSelected ? 'is-selected' : ''} ${
+                      isPassed ? 'is-passed' : ''
+                    }`}
+                    onClick={() => setForm((prev) => ({ ...prev, leadStatus: st }))}
+                  >
+                    <span className="followup-stage-pill-num">{idx + 1}</span>
+                    <span>{st}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <FormSelect
+              name="leadStatus"
+              label="Selected Pipeline Stage"
+              icon={GitBranch}
+              value={form.leadStatus || selectedLeadObj.status}
+              onChange={handleField('leadStatus')}
+              options={pipelineStageOptions}
+            />
+          </div>
         )}
 
         {selectedLeadObj && form.leadStatus === 'Lost' && form.leadStatus !== selectedLeadObj.status && (
@@ -1135,7 +1224,12 @@ export default function FollowUpsPage() {
                           {!entityFilter && (
                             <div className="followup-group-head">
                               <div className="followup-group-meta">
-                                <span className="followup-group-title">{group.title}</span>
+                                <div className="followup-group-title-row">
+                                  <span className="followup-group-title">{group.title}</span>
+                                  {group.leadObj?.status && (
+                                    <LeadStatusBadge status={group.leadObj.status} />
+                                  )}
+                                </div>
                                 {group.subtitle && (
                                   <span className="followup-group-sub">{group.subtitle}</span>
                                 )}
@@ -1171,6 +1265,9 @@ export default function FollowUpsPage() {
                                   onComplete={handleOpenCompleteModal}
                                   onEdit={startEdit}
                                   onDelete={setDeleteTarget}
+                                  onWhatsApp={(followUpItem, phone) =>
+                                    setWhatsAppFollowUp({ record: followUpItem, phone })
+                                  }
                                 />
                               ))}
                           </div>
@@ -1256,9 +1353,33 @@ export default function FollowUpsPage() {
 
             {completeLeadObj && canEditLeadStageForLead(completeLeadObj) && (
               <>
+                <div className="followup-stage-selector-block">
+                  <div className="followup-stage-selector-head">
+                    <span>Move Lead Pipeline Stage</span>
+                    <strong>Current: {completeLeadObj.status}</strong>
+                  </div>
+                  <div className="followup-stage-grid" role="group" aria-label="Move Lead Pipeline Stage">
+                    {LEAD_STATUSES.map((st, idx) => {
+                      const selectedVal = completeLeadStatus || completeLeadObj.status;
+                      const isSelected = selectedVal === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`followup-stage-pill ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => setCompleteLeadStatus(st)}
+                        >
+                          <span className="followup-stage-pill-num">{idx + 1}</span>
+                          <span>{st}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <FormSelect
                   name="completeLeadStatus"
-                  label={`Move Lead Pipeline Stage (${completeLeadObj.customerOrCompanyName})`}
+                  label={`Pipeline Stage (${completeLeadObj.customerOrCompanyName})`}
                   icon={GitBranch}
                   value={completeLeadStatus || completeLeadObj.status}
                   onChange={(e) => setCompleteLeadStatus(e.target.value)}
@@ -1303,6 +1424,15 @@ export default function FollowUpsPage() {
         loading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => !deleting && setDeleteTarget(null)}
+      />
+
+      <WhatsAppQuickMessageModal
+        open={Boolean(whatsAppFollowUp)}
+        category={WA_TEMPLATE_CATEGORIES.FOLLOWUP}
+        record={whatsAppFollowUp?.record || null}
+        title="Send Follow-Up WhatsApp Message"
+        defaultMobile={whatsAppFollowUp?.phone || ''}
+        onClose={() => setWhatsAppFollowUp(null)}
       />
     </div>
   );

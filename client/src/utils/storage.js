@@ -2,27 +2,52 @@ const KEYS = {
   ACCESS_TOKEN: 'vp_crm_access_token',
   REFRESH_TOKEN: 'vp_crm_refresh_token',
   ACTIVE_COMPANY_ID: 'vp_crm_active_company_id',
+  SESSION_OWNER_ID: 'vp_crm_session_owner_id',
   QUICK_ACCOUNTS: 'vp_crm_quick_accounts'
 };
 
-export const tokenStorage = {
-  getAccessToken: () => localStorage.getItem(KEYS.ACCESS_TOKEN),
-  getRefreshToken: () => localStorage.getItem(KEYS.REFRESH_TOKEN),
-  setTokens: ({ accessToken, refreshToken }) => {
-    if (accessToken) localStorage.setItem(KEYS.ACCESS_TOKEN, accessToken);
-    if (refreshToken) localStorage.setItem(KEYS.REFRESH_TOKEN, refreshToken);
-  },
-  clearTokens: () => {
+// Remove legacy shared localStorage auth keys so separate tabs stay 100% isolated
+const clearLegacySharedAuth = () => {
+  try {
     localStorage.removeItem(KEYS.ACCESS_TOKEN);
     localStorage.removeItem(KEYS.REFRESH_TOKEN);
     localStorage.removeItem(KEYS.ACTIVE_COMPANY_ID);
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
+clearLegacySharedAuth();
+
+export const tokenStorage = {
+  getAccessToken: () => sessionStorage.getItem(KEYS.ACCESS_TOKEN),
+  getRefreshToken: () => sessionStorage.getItem(KEYS.REFRESH_TOKEN),
+  setTokens: ({ accessToken, refreshToken }) => {
+    clearLegacySharedAuth();
+    if (accessToken) sessionStorage.setItem(KEYS.ACCESS_TOKEN, accessToken);
+    if (refreshToken) sessionStorage.setItem(KEYS.REFRESH_TOKEN, refreshToken);
   },
-  getActiveCompanyId: () => localStorage.getItem(KEYS.ACTIVE_COMPANY_ID),
+  clearTokens: () => {
+    sessionStorage.removeItem(KEYS.ACCESS_TOKEN);
+    sessionStorage.removeItem(KEYS.REFRESH_TOKEN);
+    sessionStorage.removeItem(KEYS.ACTIVE_COMPANY_ID);
+    sessionStorage.removeItem(KEYS.SESSION_OWNER_ID);
+    clearLegacySharedAuth();
+  },
+  getSessionOwnerId: () => sessionStorage.getItem(KEYS.SESSION_OWNER_ID),
+  setSessionOwnerId: (userId) => {
+    if (userId) {
+      sessionStorage.setItem(KEYS.SESSION_OWNER_ID, String(userId));
+    } else {
+      sessionStorage.removeItem(KEYS.SESSION_OWNER_ID);
+    }
+  },
+  getActiveCompanyId: () => sessionStorage.getItem(KEYS.ACTIVE_COMPANY_ID),
   setActiveCompanyId: (companyId) => {
     if (companyId) {
-      localStorage.setItem(KEYS.ACTIVE_COMPANY_ID, companyId);
+      sessionStorage.setItem(KEYS.ACTIVE_COMPANY_ID, companyId);
     } else {
-      localStorage.removeItem(KEYS.ACTIVE_COMPANY_ID);
+      sessionStorage.removeItem(KEYS.ACTIVE_COMPANY_ID);
     }
   },
   getQuickAccounts: () => {

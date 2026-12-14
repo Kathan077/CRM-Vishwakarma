@@ -32,8 +32,8 @@ export const quotationService = {
     return res.data;
   },
 
-  async shareQuotationOnWhatsApp(quotationId) {
-    const res = await apiClient.get(`/quotations/${quotationId}/whatsapp-share`);
+  async shareQuotationOnWhatsApp(quotationId, params = {}) {
+    const res = await apiClient.get(`/quotations/${quotationId}/whatsapp-share`, { params });
     return res.data.data;
   },
 

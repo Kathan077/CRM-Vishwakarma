@@ -3,6 +3,7 @@ import { getMasterModels } from '../config/masterDb.js';
 import { getTenantModels, resolveCompanyDbName } from '../config/tenantDbManager.js';
 import { getTodayRange } from '../utils/dateHelper.js';
 import { getUsersMapByIds } from './user.service.js';
+import { buildAssigneeScopeOr } from './leadAssignment.service.js';
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -206,12 +207,12 @@ const fetchCompanySectionFeeds = async (
   const followUpFilter = includeFollowUpAllStatuses ? {} : { status: 'PENDING' };
 
   if (actorId) {
-    contactFilter.$or = [{ assignedTo: actorId }, { createdBy: actorId }];
-    leadFilter.assignedTo = actorId;
+    contactFilter.$or = [...buildAssigneeScopeOr(actorId), { createdBy: actorId }];
+    leadFilter.$or = buildAssigneeScopeOr(actorId);
     customerFilter.assignedTo = actorId;
     quoteFilter.createdBy = actorId;
     orderFilter.assignedTo = actorId;
-    followUpFilter.assignedTo = actorId;
+    followUpFilter.$or = buildAssigneeScopeOr(actorId);
   }
 
   const [contactsRaw, leadsRaw, followUpsRaw, customersRaw, quotationsRaw, ordersRaw] =
@@ -785,10 +786,10 @@ export const getEmployeeDashboard = async (tenantModels, actor, activeCompany, q
     Contact
       ? Contact.countDocuments({
           status: { $ne: 'ARCHIVED' },
-          $or: [{ assignedTo: actor._id }, { createdBy: actor._id }]
+          $or: [...buildAssigneeScopeOr(actor._id), { createdBy: actor._id }]
         })
       : Promise.resolve(0),
-    Lead.countDocuments({ assignedTo: actor._id }),
+    Lead.countDocuments({ $or: buildAssigneeScopeOr(actor._id) }),
     Customer.countDocuments({ assignedTo: actor._id, isActive: true }),
     Quotation.countDocuments({ createdBy: actor._id }),
     Order.countDocuments({ assignedTo: actor._id, orderStatus: { $ne: 'CANCELLED' } }),
@@ -801,11 +802,11 @@ export const getEmployeeDashboard = async (tenantModels, actor, activeCompany, q
       { $group: { _id: null, totalValue: { $sum: '$grandTotal' } } }
     ]),
     Lead.aggregate([
-      { $match: { assignedTo: actor._id } },
+      { $match: { $or: buildAssigneeScopeOr(actor._id) } },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]),
     FollowUp.find({
-      assignedTo: actor._id,
+      $or: buildAssigneeScopeOr(actor._id),
       status: 'PENDING',
       scheduledAt: { $lte: end }
     })
@@ -818,7 +819,7 @@ export const getEmployeeDashboard = async (tenantModels, actor, activeCompany, q
       .limit(10)
       .lean(),
     FollowUp.find({
-      assignedTo: actor._id,
+      $or: buildAssigneeScopeOr(actor._id),
       status: 'PENDING',
       scheduledAt: { $gt: end }
     })
@@ -844,7 +845,7 @@ export const getEmployeeDashboard = async (tenantModels, actor, activeCompany, q
       .select('grandTotal orderStatus createdAt')
       .lean(),
     FollowUp.find({
-      assignedTo: actor._id,
+      $or: buildAssigneeScopeOr(actor._id),
       scheduledAt: { $gte: rangeConfig.startDate, $lte: rangeConfig.endDate }
     })
       .select('status scheduledAt completedAt createdAt')

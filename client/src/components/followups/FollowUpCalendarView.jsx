@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CalendarCheck2,
   CalendarDays,
@@ -91,6 +91,9 @@ export default function FollowUpCalendarView({
   const todayKey = calendarData?.todayKey || toIstDateKey(new Date());
   const byDate = calendarData?.byDate || {};
   const todayEmployeeCounts = calendarData?.todayEmployeeCounts || [];
+  const monthEmployeeCounts = calendarData?.monthEmployeeCounts || [];
+
+  const [countScopeOverride, setCountScopeOverride] = useState(null);
 
   const monthCells = useMemo(() => buildMonthGrid(month), [month]);
 
@@ -101,9 +104,74 @@ export default function FollowUpCalendarView({
 
   const selectedDaySummary = byDate[selectedDate] || null;
 
-  const todayTotals = useMemo(
+  const selectedDateEmployeeCounts = useMemo(() => {
+    const teamBase = monthEmployeeCounts.length > 0 ? monthEmployeeCounts : todayEmployeeCounts;
+    const teamMonthSource = calendarData?.teamMonthItems || calendarData?.items || [];
+    const now = new Date();
+    const map = new Map(
+      teamBase.map((e) => [
+        String(e.userId),
+        { userId: String(e.userId), name: e.name, role: e.role, total: 0, pending: 0, completed: 0, overdue: 0 }
+      ])
+    );
+
+    for (const item of teamMonthSource) {
+      if (toIstDateKey(item.scheduledAt) !== selectedDate) continue;
+      const empId = String(item.assignedTo || '');
+      if (!empId) continue;
+      if (!map.has(empId)) {
+        map.set(empId, {
+          userId: empId,
+          name: item.assignedToUser?.name || 'Unassigned',
+          role: item.assignedToUser?.role || '',
+          total: 0,
+          pending: 0,
+          completed: 0,
+          overdue: 0
+        });
+      }
+      const row = map.get(empId);
+      const isOverdue = item.status === 'PENDING' && new Date(item.scheduledAt) < now;
+      row.total += 1;
+      if (item.status === 'PENDING') row.pending += 1;
+      if (item.status === 'COMPLETED') row.completed += 1;
+      if (isOverdue) row.overdue += 1;
+    }
+
+    return [...map.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  }, [monthEmployeeCounts, todayEmployeeCounts, calendarData?.teamMonthItems, calendarData?.items, selectedDate]);
+
+  const todayTotalCount = useMemo(
+    () => todayEmployeeCounts.reduce((sum, emp) => sum + emp.total, 0),
+    [todayEmployeeCounts]
+  );
+
+  const monthTotalCount = useMemo(
+    () => monthEmployeeCounts.reduce((sum, emp) => sum + emp.total, 0),
+    [monthEmployeeCounts]
+  );
+
+  const effectiveScope = useMemo(() => {
+    if (countScopeOverride) return countScopeOverride;
+    if (selectedDate !== todayKey) return 'selected';
+    if (todayTotalCount > 0) return 'today';
+    if (monthTotalCount > 0) return 'month';
+    return 'today';
+  }, [countScopeOverride, selectedDate, todayKey, todayTotalCount, monthTotalCount]);
+
+  const activeEmployeeCounts = useMemo(() => {
+    if (effectiveScope === 'month') {
+      return monthEmployeeCounts.length > 0 ? monthEmployeeCounts : todayEmployeeCounts;
+    }
+    if (effectiveScope === 'selected') {
+      return selectedDateEmployeeCounts;
+    }
+    return todayEmployeeCounts;
+  }, [effectiveScope, monthEmployeeCounts, todayEmployeeCounts, selectedDateEmployeeCounts]);
+
+  const activeTotals = useMemo(
     () =>
-      todayEmployeeCounts.reduce(
+      activeEmployeeCounts.reduce(
         (acc, emp) => {
           acc.total += emp.total;
           acc.pending += emp.pending;
@@ -113,8 +181,22 @@ export default function FollowUpCalendarView({
         },
         { total: 0, pending: 0, completed: 0, overdue: 0 }
       ),
-    [todayEmployeeCounts]
+    [activeEmployeeCounts]
   );
+
+  const scopeHeading =
+    effectiveScope === 'month'
+      ? `Follow-up Load (${formatMonthTitle(month)})`
+      : effectiveScope === 'selected'
+        ? `Follow-up Load (${formatReadableDate(selectedDate)})`
+        : `Today's Follow-up Load (${formatReadableDate(todayKey)})`;
+
+  const emptyCountLabel =
+    effectiveScope === 'month'
+      ? 'No follow-ups this month'
+      : effectiveScope === 'selected'
+        ? 'No follow-ups on this date'
+        : 'No follow-ups today';
 
   const employeeSelectOptions = useMemo(
     () => [
@@ -127,37 +209,64 @@ export default function FollowUpCalendarView({
   const jumpToToday = () => {
     onMonthChange(todayKey.slice(0, 7));
     onSelectDate(todayKey);
+    setCountScopeOverride('today');
   };
 
   return (
     <div className="fcal-root">
-      {/* Today Employee Workload Strip */}
-      <section className="fcal-today-strip" aria-label="Today's follow-up workload by employee">
+      {/* Employee Workload Strip (Today / Selected Date / Month) */}
+      <section className="fcal-today-strip" aria-label="Follow-up workload by employee">
         <div className="fcal-today-strip-head">
           <div className="fcal-today-title">
             <CalendarCheck2 size={16} />
             <div>
-              <h3>Today&apos;s Follow-up Load ({formatReadableDate(todayKey)})</h3>
+              <h3>{scopeHeading}</h3>
               <p>
-                {todayTotals.total} total today · {todayTotals.pending} pending
-                {todayTotals.overdue > 0 ? ` · ${todayTotals.overdue} overdue` : ''}
-                {todayTotals.completed > 0 ? ` · ${todayTotals.completed} done` : ''}
+                {activeTotals.total} total · {activeTotals.pending} pending
+                {activeTotals.overdue > 0 ? ` · ${activeTotals.overdue} overdue` : ''}
+                {activeTotals.completed > 0 ? ` · ${activeTotals.completed} done` : ''}
               </p>
             </div>
           </div>
 
-          {!isSalesEmployee && assignedFilter && (
-            <button
-              type="button"
-              className="fcal-clear-emp-btn"
-              onClick={() => onChangeAssignedFilter?.('')}
-            >
-              Show All Employees
-            </button>
-          )}
+          <div className="fcal-strip-controls">
+            <div className="fcal-scope-pills" role="group" aria-label="Count period">
+              <button
+                type="button"
+                className={`fcal-scope-pill ${effectiveScope === 'today' ? 'is-active' : ''}`}
+                onClick={() => setCountScopeOverride('today')}
+              >
+                Today ({todayTotalCount})
+              </button>
+              <button
+                type="button"
+                className={`fcal-scope-pill ${effectiveScope === 'selected' ? 'is-active' : ''}`}
+                onClick={() => setCountScopeOverride('selected')}
+              >
+                Selected Date
+              </button>
+              <button
+                type="button"
+                className={`fcal-scope-pill ${effectiveScope === 'month' ? 'is-active' : ''}`}
+                onClick={() => setCountScopeOverride('month')}
+              >
+                This Month ({monthTotalCount})
+              </button>
+            </div>
+
+            {!isSalesEmployee && assignedFilter && (
+              <button
+                type="button"
+                className="fcal-clear-emp-btn"
+                onClick={() => onChangeAssignedFilter?.('')}
+              >
+                Show All Employees
+              </button>
+            )}
+          </div>
         </div>
 
-        {todayEmployeeCounts.length > 0 && (
+        {activeEmployeeCounts.length > 0 && (
           <div className="fcal-emp-chips">
             {!isSalesEmployee && (
               <button
@@ -170,15 +279,15 @@ export default function FollowUpCalendarView({
                     <Users size={13} />
                     All Team
                   </span>
-                  <strong className="fcal-emp-count">{todayTotals.total}</strong>
+                  <strong className="fcal-emp-count">{activeTotals.total}</strong>
                 </div>
                 <span className="fcal-emp-sub">
-                  {todayTotals.pending} pending · {todayTotals.completed} done
+                  {activeTotals.pending} pending · {activeTotals.completed} done
                 </span>
               </button>
             )}
 
-            {todayEmployeeCounts.map((emp) => {
+            {activeEmployeeCounts.map((emp) => {
               const isSelected = String(assignedFilter) === String(emp.userId);
               return (
                 <button
@@ -199,7 +308,7 @@ export default function FollowUpCalendarView({
                   </div>
                   <span className="fcal-emp-sub">
                     {emp.total === 0
-                      ? 'No follow-ups today'
+                      ? emptyCountLabel
                       : `${emp.pending} pending · ${emp.completed} done${
                           emp.overdue > 0 ? ` · ${emp.overdue} late` : ''
                         }`}
@@ -284,7 +393,12 @@ export default function FollowUpCalendarView({
                       className={`fcal-day-cell ${isToday ? 'is-today' : ''} ${
                         isSelected ? 'is-selected' : ''
                       } ${summary?.overdue > 0 ? 'has-overdue' : ''}`}
-                      onClick={() => onSelectDate(cell.key)}
+                      onClick={() => {
+                        if (countScopeOverride === 'today' && cell.key !== todayKey) {
+                          setCountScopeOverride(null);
+                        }
+                        onSelectDate(cell.key);
+                      }}
                     >
                       <div className="fcal-day-head">
                         <span className="fcal-day-num">{cell.day}</span>

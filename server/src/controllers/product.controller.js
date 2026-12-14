@@ -17,6 +17,15 @@ export const createSpecPreset = asyncHandler(async (req, res) => {
   res.status(201).json(new ApiResponse(201, preset, 'Specification saved to dropdown'));
 });
 
+export const updateSpecPreset = asyncHandler(async (req, res) => {
+  const preset = await productService.updateSpecPreset(
+    req.tenantModels,
+    req.params.presetId,
+    req.body
+  );
+  res.status(200).json(new ApiResponse(200, preset, 'Specification preset updated'));
+});
+
 export const deleteSpecPreset = asyncHandler(async (req, res) => {
   await productService.deleteSpecPreset(req.tenantModels, req.params.presetId);
   res.status(200).json(new ApiResponse(200, null, 'Specification preset deleted'));

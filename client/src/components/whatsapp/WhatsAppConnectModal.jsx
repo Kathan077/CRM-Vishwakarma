@@ -26,7 +26,7 @@ export function emitWhatsAppStatusChange(statusPayload) {
 
 export function WhatsAppConnectPanel({ active, onConnected, onDisconnected }) {
   const { user } = useAuth();
-  const canManage = [ROLES.SUPER_ADMIN, ROLES.ADMIN].includes(user?.role);
+  const canManage = [ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN].includes(user?.role);
   const toast = useToast();
   const [statusData, setStatusData] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState('');

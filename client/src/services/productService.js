@@ -36,6 +36,11 @@ export const productService = {
     return res.data.data;
   },
 
+  async updateSpecPreset(presetId, payload) {
+    const res = await apiClient.put(`/products/spec-presets/${presetId}`, payload);
+    return res.data.data;
+  },
+
   async deleteSpecPreset(presetId) {
     const res = await apiClient.delete(`/products/spec-presets/${presetId}`);
     return res.data;

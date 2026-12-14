@@ -5,6 +5,7 @@ import {
   Clock,
   GitBranch,
   MapPin,
+  MessageCircle,
   Pencil,
   Phone,
   Target,
@@ -35,7 +36,8 @@ export default function FollowUpCard({
   onNavigateCustomer,
   onComplete,
   onEdit,
-  onDelete
+  onDelete,
+  onWhatsApp
 }) {
   const isOverdue =
     item.status === 'PENDING' && new Date(item.scheduledAt) < new Date();
@@ -43,6 +45,7 @@ export default function FollowUpCard({
   const leadObj = item.leadId && typeof item.leadId === 'object' ? item.leadId : null;
   const custObj =
     item.customerId && typeof item.customerId === 'object' ? item.customerId : null;
+  const phoneNumber = leadObj?.mobileNumber || custObj?.mobileNumber || '';
 
   return (
     <article
@@ -132,15 +135,28 @@ export default function FollowUpCard({
             <LeadStatusBadge status={leadObj.status} />
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon={ArrowUpRight}
-            onClick={() => onNavigateLead?.(leadObj._id)}
-          >
-            Open Lead &amp; Update
-          </Button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {canEdit && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={GitBranch}
+                onClick={() => onEdit?.(item)}
+              >
+                Update Stage
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={ArrowUpRight}
+              onClick={() => onNavigateLead?.(leadObj._id)}
+            >
+              View Lead
+            </Button>
+          </div>
         </div>
       )}
 
@@ -151,6 +167,16 @@ export default function FollowUpCard({
       )}
 
       <div className="followup-item-actions">
+        {phoneNumber && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={MessageCircle}
+            onClick={() => onWhatsApp?.(item, phoneNumber)}
+          >
+            WhatsApp
+          </Button>
+        )}
         {canEdit && item.status === 'PENDING' && (
           <Button
             size="sm"

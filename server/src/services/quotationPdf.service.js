@@ -671,24 +671,22 @@ export const generateQuotationPdf = async (quotationDoc) => {
     });
 
     y += 6;
-    doc
-      .font('Helvetica')
-      .fontSize(8.5)
-      .fillColor('#000000')
-      .text(
-        'We hope and trust that our offer is in line with your requirement and we now look forward to the pleasure of receiving your valuable order.',
-        leftX + 8,
-        y,
-        { width: tableW - 16 }
-      );
-    y = doc.y + 6;
-    doc.text(
-      'Thanking you and assuring you of our best product quality and services at all times.',
-      leftX + 8,
-      y,
-      { width: tableW - 16 }
-    );
-    y = doc.y + 10;
+    const defaultClosing =
+      'We hope and trust that our offer is in line with your requirement and we now look forward to the pleasure of receiving your valuable order.\nThanking you and assuring you of our best product quality and services at all times.';
+    const closingLines = String(
+      quotationDoc.closingNote && String(quotationDoc.closingNote).trim()
+        ? quotationDoc.closingNote
+        : defaultClosing
+    )
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    doc.font('Helvetica').fontSize(8.5).fillColor('#000000');
+    closingLines.forEach((line, idx) => {
+      doc.text(line, leftX + 8, y, { width: tableW - 16 });
+      y = doc.y + (idx === closingLines.length - 1 ? 10 : 6);
+    });
 
     doc
       .font('Helvetica-Bold')
@@ -701,12 +699,14 @@ export const generateQuotationPdf = async (quotationDoc) => {
       doc.text(quotationDoc.signatoryName, leftX + 8, y);
       y += 11;
     }
-    if (company.phone) {
-      doc.text(`Mob.: ${company.phone}`, leftX + 8, y);
+    const resolvedSignPhone = quotationDoc.signatoryPhone || company.phone || '';
+    if (resolvedSignPhone) {
+      doc.text(`Mob.: ${resolvedSignPhone}`, leftX + 8, y);
       y += 11;
     }
-    if (company.email) {
-      doc.text(`Email: ${company.email}`, leftX + 8, y);
+    const resolvedSignEmail = quotationDoc.signatoryEmail || company.email || '';
+    if (resolvedSignEmail) {
+      doc.text(`Email: ${resolvedSignEmail}`, leftX + 8, y);
       y += 16;
     }
 

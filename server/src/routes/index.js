@@ -12,10 +12,14 @@ import quotationRoutes from './quotation.routes.js';
 import orderRoutes from './order.routes.js';
 import labelRoutes from './label.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
+import masterOptionRoutes from './masterOption.routes.js';
 import reportRoutes from './report.routes.js';
 import whatsappRoutes from './whatsapp.routes.js';
+import { mobileReadOnlyGuard } from '../middleware/mobileReadOnly.middleware.js';
 
 const router = Router();
+
+router.use(mobileReadOnlyGuard);
 
 router.get('/health', (_req, res) => {
   res.status(200).json({
@@ -37,6 +41,7 @@ router.use('/products', productRoutes);
 router.use('/quotations', quotationRoutes);
 router.use('/orders', orderRoutes);
 router.use('/labels', labelRoutes);
+router.use('/master-options', masterOptionRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/reports', reportRoutes);
 router.use('/whatsapp', whatsappRoutes);

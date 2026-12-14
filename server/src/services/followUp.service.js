@@ -5,11 +5,16 @@ import { ApiError } from '../utils/ApiError.js';
 import { getTodayRange } from '../utils/dateHelper.js';
 import { parsePaginationParams, buildPaginationMeta } from '../utils/paginationHelper.js';
 import { getUsersMapByIds, listCompanyEmployees } from './user.service.js';
-import { verifyCompanyEmployee } from './leadAssignment.service.js';
+import {
+  buildAssigneeScopeOr,
+  hasAssigneeAccess,
+  normalizeAssigneeIds,
+  verifyCompanyEmployee
+} from './leadAssignment.service.js';
 import { updateLeadStatus } from './lead.service.js';
 
 const LEAD_POPULATE_FIELDS =
-  'leadNumber customerOrCompanyName contactPerson mobileNumber city state status source assignedTo remarks';
+  'leadNumber customerOrCompanyName contactPerson mobileNumber city state status source assignedTo assignedToIds remarks';
 const CUSTOMER_POPULATE_FIELDS = 'customerName contactPerson mobileNumber city state';
 
 const toIstDateKey = (dateInput) =>
@@ -47,11 +52,23 @@ const resolveIstTodayWindow = () => {
 };
 
 const hydrateFollowUps = async (items = []) => {
-  const userMap = await getUsersMapByIds(items.map((f) => f.assignedTo));
-  return items.map((item) => ({
-    ...item,
-    assignedToUser: userMap.get(String(item.assignedTo)) || null
-  }));
+  const userMap = await getUsersMapByIds(
+    items.flatMap((f) => [f.assignedTo, ...(f.assignedToIds || [])])
+  );
+  return items.map((item) => {
+    const ids = normalizeAssigneeIds(item.assignedTo, item.assignedToIds);
+    const assignedToUsers = ids.map((id) => userMap.get(id)).filter(Boolean);
+    const primaryUser =
+      (item.assignedTo ? userMap.get(String(item.assignedTo)) || null : null) ||
+      assignedToUsers[0] ||
+      null;
+    return {
+      ...item,
+      assignedToIds: ids,
+      assignedToUser: primaryUser,
+      assignedToUsers: assignedToUsers.length > 0 ? assignedToUsers : primaryUser ? [primaryUser] : []
+    };
+  });
 };
 
 const getHydratedFollowUpById = async (tenantModels, followUpId) => {
@@ -68,7 +85,7 @@ const getHydratedFollowUpById = async (tenantModels, followUpId) => {
 const assertLeadStagePermission = async (tenantModels, actor, leadId, leadStatus) => {
   if (!leadStatus || !leadId) return;
   const { Lead } = tenantModels;
-  const lead = await Lead.findById(leadId).select('status assignedTo').lean();
+  const lead = await Lead.findById(leadId).select('status assignedTo assignedToIds').lean();
   if (!lead || lead.status === leadStatus) return;
 
   if (!hasModulePermission(actor, MODULES.LEADS, ACTIONS.EDIT)) {
@@ -77,10 +94,7 @@ const assertLeadStagePermission = async (tenantModels, actor, leadId, leadStatus
       'Permission denied: requires edit access on Leads to change pipeline stage'
     );
   }
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(lead.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(lead, actor._id)) {
     throw new ApiError(403, 'Access denied to update status for this lead');
   }
 };
@@ -116,9 +130,11 @@ export const listFollowUps = async (tenantModels, query = {}, actor) => {
 
   const filter = {};
   if (actor.role === ROLES.SALES_EMPLOYEE) {
-    filter.assignedTo = actor._id;
+    filter.$and = filter.$and || [];
+    filter.$and.push({ $or: buildAssigneeScopeOr(actor._id) });
   } else if (query.assignedTo) {
-    filter.assignedTo = query.assignedTo;
+    filter.$and = filter.$and || [];
+    filter.$and.push({ $or: buildAssigneeScopeOr(query.assignedTo) });
   }
 
   if (query.leadId) filter.leadId = query.leadId;
@@ -163,53 +179,14 @@ export const listFollowUps = async (tenantModels, query = {}, actor) => {
   };
 };
 
-export const getCalendarSummary = async (tenantModels, query = {}, actor, activeCompany) => {
-  const { FollowUp } = tenantModels;
-  const { month, monthStart, monthEnd } = resolveMonthWindow(query.month);
-  const { now, todayKey, todayStart, todayEnd } = resolveIstTodayWindow();
-
-  const baseFilter = {};
-  if (actor.role === ROLES.SALES_EMPLOYEE) {
-    baseFilter.assignedTo = actor._id;
-  } else if (query.assignedTo) {
-    baseFilter.assignedTo = query.assignedTo;
-  }
-  if (query.status) {
-    baseFilter.status = query.status;
-  }
-  if (query.leadId) baseFilter.leadId = query.leadId;
-  if (query.customerId) baseFilter.customerId = query.customerId;
-
-  const rangeFilter = {
-    ...baseFilter,
-    $or: [
-      { scheduledAt: { $gte: monthStart, $lte: monthEnd } },
-      { scheduledAt: { $gte: todayStart, $lte: todayEnd } }
-    ]
-  };
-
-  const [rawItems, companyEmployees] = await Promise.all([
-    FollowUp.find(rangeFilter)
-      .populate('leadId', LEAD_POPULATE_FIELDS)
-      .populate('customerId', CUSTOMER_POPULATE_FIELDS)
-      .sort({ scheduledAt: 1 })
-      .lean(),
-    actor.role === ROLES.SALES_EMPLOYEE
-      ? Promise.resolve([{ _id: actor._id, name: actor.name, role: actor.role }])
-      : listCompanyEmployees(activeCompany._id)
-  ]);
-
-  const hydratedAll = await hydrateFollowUps(rawItems);
-  const monthItems = [];
-  const byDate = {};
-
+const buildEmployeeStatsList = (companyEmployees, followUpDocs = [], now = new Date()) => {
   const empLookup = new Map(
     companyEmployees.map((e) => [String(e._id), { _id: e._id, name: e.name, role: e.role }])
   );
-  const todayStatsMap = new Map();
+  const statsMap = new Map();
+
   for (const emp of companyEmployees) {
-    if (query.assignedTo && String(emp._id) !== String(query.assignedTo)) continue;
-    todayStatsMap.set(String(emp._id), {
+    statsMap.set(String(emp._id), {
       userId: String(emp._id),
       name: emp.name,
       role: emp.role,
@@ -220,7 +197,83 @@ export const getCalendarSummary = async (tenantModels, query = {}, actor, active
     });
   }
 
-  for (const item of hydratedAll) {
+  for (const item of followUpDocs) {
+    const empId = String(item.assignedTo || '');
+    if (!empId) continue;
+    const empName = item.assignedToUser?.name || empLookup.get(empId)?.name || 'Unassigned';
+    if (!statsMap.has(empId)) {
+      statsMap.set(empId, {
+        userId: empId,
+        name: empName,
+        role: item.assignedToUser?.role || empLookup.get(empId)?.role || '',
+        total: 0,
+        pending: 0,
+        completed: 0,
+        overdue: 0
+      });
+    }
+    const stat = statsMap.get(empId);
+    const schedDate = new Date(item.scheduledAt);
+    const isOverdue = item.status === 'PENDING' && schedDate < now;
+    stat.total += 1;
+    if (item.status === 'PENDING') stat.pending += 1;
+    if (item.status === 'COMPLETED') stat.completed += 1;
+    if (isOverdue) stat.overdue += 1;
+  }
+
+  return [...statsMap.values()].sort(
+    (a, b) => b.total - a.total || a.name.localeCompare(b.name)
+  );
+};
+
+export const getCalendarSummary = async (tenantModels, query = {}, actor, activeCompany) => {
+  const { FollowUp } = tenantModels;
+  const { month, monthStart, monthEnd } = resolveMonthWindow(query.month);
+  const { now, todayKey, todayStart, todayEnd } = resolveIstTodayWindow();
+
+  const teamBaseFilter = {};
+  if (actor.role === ROLES.SALES_EMPLOYEE) {
+    teamBaseFilter.$and = [{ $or: buildAssigneeScopeOr(actor._id) }];
+  }
+  if (query.status) {
+    teamBaseFilter.status = query.status;
+  }
+  if (query.leadId) teamBaseFilter.leadId = query.leadId;
+  if (query.customerId) teamBaseFilter.customerId = query.customerId;
+
+  const dateRangeOr = [
+    { scheduledAt: { $gte: monthStart, $lte: monthEnd } },
+    { scheduledAt: { $gte: todayStart, $lte: todayEnd } }
+  ];
+  const teamRangeFilter = {
+    ...teamBaseFilter,
+    $and: [...(teamBaseFilter.$and || []), { $or: dateRangeOr }]
+  };
+
+  const [rawTeamItems, companyEmployees] = await Promise.all([
+    FollowUp.find(teamRangeFilter)
+      .populate('leadId', LEAD_POPULATE_FIELDS)
+      .populate('customerId', CUSTOMER_POPULATE_FIELDS)
+      .sort({ scheduledAt: 1 })
+      .lean(),
+    actor.role === ROLES.SALES_EMPLOYEE
+      ? Promise.resolve([{ _id: actor._id, name: actor.name, role: actor.role }])
+      : listCompanyEmployees(activeCompany._id)
+  ]);
+
+  const hydratedTeamAll = await hydrateFollowUps(rawTeamItems);
+  const hydratedFiltered =
+    actor.role !== ROLES.SALES_EMPLOYEE && query.assignedTo
+      ? hydratedTeamAll.filter((it) => hasAssigneeAccess(it, query.assignedTo))
+      : hydratedTeamAll;
+
+  const monthItems = [];
+  const byDate = {};
+  const empLookup = new Map(
+    companyEmployees.map((e) => [String(e._id), { _id: e._id, name: e.name, role: e.role }])
+  );
+
+  for (const item of hydratedFiltered) {
     const schedDate = new Date(item.scheduledAt);
     const dateKey = toIstDateKey(schedDate);
     const empId = String(item.assignedTo);
@@ -266,51 +319,47 @@ export const getCalendarSummary = async (tenantModels, query = {}, actor, active
       if (item.status === 'COMPLETED') bucket.byEmployee[empId].completed += 1;
       if (isOverdue) bucket.byEmployee[empId].overdue += 1;
     }
-
-    if (dateKey === todayKey) {
-      if (!todayStatsMap.has(empId)) {
-        todayStatsMap.set(empId, {
-          userId: empId,
-          name: empName,
-          role: item.assignedToUser?.role || '',
-          total: 0,
-          pending: 0,
-          completed: 0,
-          overdue: 0
-        });
-      }
-      const empToday = todayStatsMap.get(empId);
-      empToday.total += 1;
-      if (item.status === 'PENDING') empToday.pending += 1;
-      if (item.status === 'COMPLETED') empToday.completed += 1;
-      if (isOverdue) empToday.overdue += 1;
-    }
   }
 
-  // Convert nested byEmployee maps to sorted arrays for clean consumption
   Object.values(byDate).forEach((day) => {
     day.employees = Object.values(day.byEmployee).sort((a, b) => b.total - a.total);
     delete day.byEmployee;
   });
 
-  const todayEmployeeCounts = [...todayStatsMap.values()].sort(
-    (a, b) => b.total - a.total || a.name.localeCompare(b.name)
+  const todayTeamDocs = hydratedTeamAll.filter(
+    (item) => toIstDateKey(item.scheduledAt) === todayKey
   );
+  const monthTeamDocs = hydratedTeamAll.filter((item) => {
+    const d = new Date(item.scheduledAt);
+    return d >= monthStart && d <= monthEnd;
+  });
+
+  const todayEmployeeCounts = buildEmployeeStatsList(companyEmployees, todayTeamDocs, now);
+  const monthEmployeeCounts = buildEmployeeStatsList(companyEmployees, monthTeamDocs, now);
 
   return {
     month,
     todayKey,
     items: monthItems,
+    teamMonthItems: monthTeamDocs,
     byDate,
-    todayEmployeeCounts
+    todayEmployeeCounts,
+    monthEmployeeCounts
   };
 };
 
 export const createFollowUp = async (tenantModels, payload, actor, activeCompany) => {
   const { FollowUp, Lead, Customer, LeadActivity } = tenantModels;
 
-  if (payload.leadId && !(await Lead.exists({ _id: payload.leadId }))) {
-    throw new ApiError(404, 'Referenced lead not found');
+  let linkedLead = null;
+  if (payload.leadId) {
+    linkedLead = await Lead.findById(payload.leadId).select('_id assignedTo assignedToIds').lean();
+    if (!linkedLead) {
+      throw new ApiError(404, 'Referenced lead not found');
+    }
+    if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(linkedLead, actor._id)) {
+      throw new ApiError(403, 'Access denied to schedule follow-up for this lead');
+    }
   }
   if (payload.customerId && !(await Customer.exists({ _id: payload.customerId }))) {
     throw new ApiError(404, 'Referenced customer not found');
@@ -326,14 +375,30 @@ export const createFollowUp = async (tenantModels, payload, actor, activeCompany
     assignedTo = actor._id;
   }
 
+  // Keep Geo shared team access on follow-ups scheduled for a shared Lead unless explicitly assigned to someone outside
+  const leadPool = linkedLead ? normalizeAssigneeIds(linkedLead.assignedTo, linkedLead.assignedToIds) : [];
+  const shouldShareWithLeadPool =
+    leadPool.length > 1 && (!payload.assignedTo || leadPool.includes(String(assignedTo)));
+  const assignedToIds = shouldShareWithLeadPool
+    ? normalizeAssigneeIds(assignedTo, leadPool)
+    : [String(assignedTo)];
+
   const followUp = await FollowUp.create({
     leadId: payload.leadId || null,
     customerId: payload.customerId || null,
     assignedTo,
+    assignedToIds,
     scheduledAt: payload.scheduledAt,
     reminderNote: payload.reminderNote,
     createdBy: actor._id
   });
+
+  if (followUp.leadId) {
+    await Lead.updateOne(
+      { _id: followUp.leadId },
+      { $set: { nextFollowUpDate: followUp.scheduledAt } }
+    );
+  }
 
   await LeadActivity.create({
     leadId: followUp.leadId,
@@ -373,10 +438,7 @@ export const completeFollowUp = async (
     throw new ApiError(404, 'Follow-up not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(followUp.assignedTo) !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(followUp, actor._id)) {
     throw new ApiError(403, 'Access denied to complete this follow-up');
   }
 
@@ -413,16 +475,13 @@ export const completeFollowUp = async (
 };
 
 export const updateFollowUp = async (tenantModels, followUpId, payload, actor, activeCompany) => {
-  const { FollowUp } = tenantModels;
+  const { FollowUp, Lead } = tenantModels;
   const followUp = await FollowUp.findById(followUpId);
   if (!followUp) {
     throw new ApiError(404, 'Follow-up not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(followUp.assignedTo) !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(followUp, actor._id)) {
     throw new ApiError(403, 'Access denied to edit this follow-up');
   }
 
@@ -437,10 +496,18 @@ export const updateFollowUp = async (tenantModels, followUpId, payload, actor, a
       throw new ApiError(403, 'Sales Employee cannot reassign follow-ups');
     }
     await verifyCompanyEmployee(followUpFields.assignedTo, activeCompany._id);
+    followUpFields.assignedToIds = [String(followUpFields.assignedTo)];
   }
 
   Object.assign(followUp, followUpFields);
   await followUp.save();
+
+  if (followUp.leadId && followUp.status === 'PENDING') {
+    await Lead.updateOne(
+      { _id: followUp.leadId },
+      { $set: { nextFollowUpDate: followUp.scheduledAt } }
+    );
+  }
 
   if (followUp.leadId && leadStatus) {
     await syncLeadPipelineStage(

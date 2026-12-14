@@ -39,6 +39,7 @@ export const createContactSchema = z
     notes: z.string().trim().optional().default(''),
     enteredBy: z.string().nullable().optional(),
     assignedTo: z.string().nullable().optional(),
+    assignedToIds: z.array(z.string().min(1)).optional(),
     status: z.enum(['NEW', 'QUALIFIED', 'ARCHIVED']).optional().default('NEW')
   })
   .superRefine((data, ctx) => {
@@ -81,6 +82,7 @@ export const updateContactSchema = z
     notes: z.string().trim().optional(),
     enteredBy: z.string().nullable().optional(),
     assignedTo: z.string().nullable().optional(),
+    assignedToIds: z.array(z.string().min(1)).optional(),
     status: z.enum(CONTACT_STATUSES).optional()
   });
 

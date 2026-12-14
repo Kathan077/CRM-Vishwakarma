@@ -3,8 +3,15 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import * as authService from '../services/auth.service.js';
 
 export const login = asyncHandler(async (req, res) => {
+  const headerMode = String(req.headers['x-client-mode'] || '').trim().toLowerCase();
+  const clientMode =
+    req.body.clientMode === 'mobile-readonly' || headerMode === 'mobile-readonly'
+      ? 'mobile-readonly'
+      : 'web';
+
   const result = await authService.loginUser({
     ...req.body,
+    clientMode,
     ipAddress: req.ip,
     userAgent: req.headers['user-agent'] || ''
   });

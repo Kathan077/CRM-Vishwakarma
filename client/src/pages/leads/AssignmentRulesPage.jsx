@@ -7,9 +7,11 @@ import {
   Plus,
   Route,
   Save,
+  Search,
   Trash2,
-  UserCheck,
-  X
+  Users,
+  X,
+  Zap
 } from 'lucide-react';
 import Button from '../../components/common/Button.jsx';
 import CompanyScopePrompt from '../../components/common/CompanyScopePrompt.jsx';
@@ -28,14 +30,15 @@ import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
 import { assignmentRuleService } from '../../services/assignmentRuleService.js';
 import { userService } from '../../services/userService.js';
+import { formatAssigneesSummary } from '../../utils/formatters.js';
 import './AssignmentRulesPage.css';
 
 const INITIAL_FORM = {
   state: '',
   city: '',
-  assignedTo: '',
-  priority: '1',
-  isActive: true
+  assignedToIds: [],
+  isActive: true,
+  applyToExisting: true
 };
 
 export default function AssignmentRulesPage() {
@@ -58,6 +61,8 @@ export default function AssignmentRulesPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [applyingId, setApplyingId] = useState('');
+  const [empSearch, setEmpSearch] = useState('');
 
   const fetchData = useCallback(async () => {
     if (isAllCompaniesMode || !activeCompany?._id) {
@@ -89,24 +94,33 @@ export default function AssignmentRulesPage() {
   useEffect(() => {
     setEditingRule(null);
     setForm(INITIAL_FORM);
+    setEmpSearch('');
     setErrors({});
   }, [activeCompany?._id]);
 
   const startCreate = () => {
     setEditingRule(null);
     setForm(INITIAL_FORM);
+    setEmpSearch('');
     setErrors({});
   };
 
   const startEdit = (rule) => {
     setEditingRule(rule);
+    const ruleIds =
+      Array.isArray(rule.assignedToIds) && rule.assignedToIds.length > 0
+        ? rule.assignedToIds.map(String)
+        : rule.assignedTo
+          ? [String(rule.assignedTo)]
+          : [];
     setForm({
       state: rule.state || '',
       city: rule.city || '',
-      assignedTo: rule.assignedTo ? String(rule.assignedTo) : '',
-      priority: String(rule.priority ?? 1),
-      isActive: rule.isActive !== false
+      assignedToIds: [...new Set(ruleIds)],
+      isActive: rule.isActive !== false,
+      applyToExisting: true
     });
+    setEmpSearch('');
     setErrors({});
   };
 
@@ -117,13 +131,25 @@ export default function AssignmentRulesPage() {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: '' }));
   };
 
+  const toggleEmployeeSelection = (empId) => {
+    const idStr = String(empId);
+    setForm((prev) => {
+      const exists = prev.assignedToIds.includes(idStr);
+      const nextIds = exists
+        ? prev.assignedToIds.filter((x) => x !== idStr)
+        : [...prev.assignedToIds, idStr];
+      return { ...prev, assignedToIds: nextIds };
+    });
+    if (errors.assignedToIds) {
+      setErrors((prev) => ({ ...prev, assignedToIds: '' }));
+    }
+  };
+
   const validate = () => {
     const next = {};
     if (!form.state.trim()) next.state = 'State is required.';
-    if (!form.assignedTo) next.assignedTo = 'Please choose an executive.';
-    const p = Number(form.priority);
-    if (!Number.isInteger(p) || p < 1 || p > 100) {
-      next.priority = 'Priority must be a whole number from 1 to 100.';
+    if (!Array.isArray(form.assignedToIds) || form.assignedToIds.length === 0) {
+      next.assignedToIds = 'Select at least one employee.';
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -138,26 +164,57 @@ export default function AssignmentRulesPage() {
       const payload = {
         state: form.state.trim(),
         city: form.city.trim(),
-        assignedTo: form.assignedTo,
-        priority: Number(form.priority),
-        isActive: form.isActive
+        assignedTo: form.assignedToIds[0],
+        assignedToIds: form.assignedToIds,
+        isActive: form.isActive,
+        applyToExisting: Boolean(form.isActive && form.applyToExisting)
       };
 
       if (editingRule) {
         const updated = await assignmentRuleService.updateRule(editingRule._id, payload);
         setRules((prev) => prev.map((r) => (r._id === updated._id ? updated : r)));
-        toast.success('Geo assignment rule updated.');
+        const stats = updated.syncStats;
+        const extra =
+          stats && (stats.contactsUpdated > 0 || stats.leadsUpdated > 0)
+            ? ` Synced ${stats.contactsUpdated} Contact(s) & ${stats.leadsUpdated} Lead(s).`
+            : '';
+        toast.success(`Geo assignment rule updated.${extra}`);
         startCreate();
       } else {
         const created = await assignmentRuleService.createRule(payload);
         setRules((prev) => [...prev, created]);
-        toast.success('Geo assignment rule created.');
+        const stats = created.syncStats;
+        const extra =
+          stats && (stats.contactsUpdated > 0 || stats.leadsUpdated > 0)
+            ? ` Synced ${stats.contactsUpdated} Contact(s) & ${stats.leadsUpdated} Lead(s).`
+            : '';
+        toast.success(`Geo assignment rule created.${extra}`);
         setForm(INITIAL_FORM);
+        setEmpSearch('');
       }
     } catch (err) {
       toast.error(err.message || 'Unable to save assignment rule.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleApplyExisting = async (rule) => {
+    setApplyingId(rule._id);
+    try {
+      const stats = await assignmentRuleService.applyRule(rule._id);
+      const targetNames = formatAssigneesSummary(rule, { full: true, fallback: 'executives' });
+      if (stats.contactsUpdated > 0 || stats.leadsUpdated > 0) {
+        toast.success(
+          `Synced ${stats.contactsUpdated} Contact(s) & ${stats.leadsUpdated} Lead(s) to ${targetNames}.`
+        );
+      } else {
+        toast.info('All matching Contacts & Leads are already synced to these executives.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Unable to sync unassigned records.');
+    } finally {
+      setApplyingId('');
     }
   };
 
@@ -177,10 +234,15 @@ export default function AssignmentRulesPage() {
     }
   };
 
-  const employeeOptions = useMemo(
-    () => employees.map((e) => ({ value: e._id, label: e.name })),
-    [employees]
-  );
+  const filteredEmployees = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter(
+      (e) =>
+        String(e.name || '').toLowerCase().includes(q) ||
+        String(e.role || '').toLowerCase().includes(q)
+    );
+  }, [employees, empSearch]);
 
   return (
     <div className="geo-rules-page">
@@ -231,29 +293,87 @@ export default function AssignmentRulesPage() {
                     helperText="Leave empty to auto-assign any city in the selected state when no exact city rule exists."
                   />
 
-                  <FormSelect
-                    name="assignedTo"
-                    label="Route To Executive"
-                    icon={UserCheck}
-                    value={form.assignedTo}
-                    onChange={handleField('assignedTo')}
-                    options={employeeOptions}
-                    placeholder="Select executive..."
-                    required
-                    error={errors.assignedTo}
-                  />
+                  <div className={`geo-emp-picker ${errors.assignedToIds ? 'has-error' : ''}`}>
+                    <div className="geo-emp-picker-head">
+                      <label className="geo-emp-picker-label">
+                        <Users size={14} />
+                        <span>
+                          Route To Employees (Equal Priority){' '}
+                          <em className="geo-req-star">*</em>
+                        </span>
+                      </label>
+                      <div className="geo-emp-quick-btns">
+                        {employees.length > 1 && (
+                          <button
+                            type="button"
+                            className="geo-emp-text-btn"
+                            onClick={() => {
+                              setForm((prev) => ({
+                                ...prev,
+                                assignedToIds: employees.map((e) => String(e._id))
+                              }));
+                              setErrors((prev) => ({ ...prev, assignedToIds: '' }));
+                            }}
+                          >
+                            All
+                          </button>
+                        )}
+                        {form.assignedToIds.length > 0 && (
+                          <button
+                            type="button"
+                            className="geo-emp-text-btn is-muted"
+                            onClick={() => setForm((prev) => ({ ...prev, assignedToIds: [] }))}
+                          >
+                            Clear ({form.assignedToIds.length})
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-                  <FormInput
-                    name="priority"
-                    label="Rule Priority (1 = Highest)"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={form.priority}
-                    onChange={handleField('priority')}
-                    required
-                    error={errors.priority}
-                  />
+                    <div className="geo-emp-search-wrap">
+                      <Search size={13} />
+                      <input
+                        type="text"
+                        value={empSearch}
+                        onChange={(e) => setEmpSearch(e.target.value)}
+                        placeholder="Search employees to assign..."
+                        className="geo-emp-search-input"
+                      />
+                    </div>
+
+                    <div className="geo-emp-list">
+                      {filteredEmployees.length === 0 ? (
+                        <p className="geo-emp-empty">No matching active employees.</p>
+                      ) : (
+                        filteredEmployees.map((emp) => {
+                          const empId = String(emp._id);
+                          const checked = form.assignedToIds.includes(empId);
+                          return (
+                            <label
+                              key={empId}
+                              className={`geo-emp-item ${checked ? 'is-checked' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleEmployeeSelection(empId)}
+                              />
+                              <span className="geo-emp-name">{emp.name}</span>
+                              {emp.role && <span className="geo-emp-role">{emp.role}</span>}
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <p className="geo-emp-hint">
+                      Select 1 employee for exclusive routing, or select 2, 3, or more so every
+                      selected executive can view &amp; handle leads from this territory equally.
+                    </p>
+                    {errors.assignedToIds && (
+                      <p className="geo-emp-err">{errors.assignedToIds}</p>
+                    )}
+                  </div>
 
                   <label className="geo-active-toggle">
                     <input
@@ -261,8 +381,19 @@ export default function AssignmentRulesPage() {
                       checked={form.isActive}
                       onChange={handleField('isActive')}
                     />
-                    <span>Rule active for incoming enquiries</span>
+                    <span>Rule active for incoming Contacts &amp; Leads</span>
                   </label>
+
+                  {form.isActive && (
+                    <label className="geo-active-toggle">
+                      <input
+                        type="checkbox"
+                        checked={form.applyToExisting}
+                        onChange={handleField('applyToExisting')}
+                      />
+                      <span>Also assign existing unassigned Leads &amp; Contacts</span>
+                    </label>
+                  )}
 
                   <div className="geo-form-actions">
                     {editingRule && (
@@ -283,9 +414,10 @@ export default function AssignmentRulesPage() {
             <div className="geo-info-banner">
               <Route size={16} />
               <span>
-                When a new Lead is created without a manual assignee, Vishwakarma CRM checks{' '}
-                <strong>State + City</strong> rules first, then falls back to{' '}
-                <strong>State-wide</strong> rules ordered by lowest Priority number.
+                When a new Contact or Lead is added without a specific executive, Vishwakarma CRM
+                checks <strong>State + City</strong> rules first, then falls back to{' '}
+                <strong>State-wide</strong> rules — granting equal access to all selected territory
+                employees.
               </span>
             </div>
 
@@ -307,33 +439,44 @@ export default function AssignmentRulesPage() {
                       <tr>
                         <th>State</th>
                         <th>City Scope</th>
-                        <th>Priority</th>
-                        <th>Assigned Executive</th>
+                        <th>Assigned Employees (Equal Access)</th>
                         <th>Status</th>
                         {(canAssign || canDelete) && <th className="geo-col-actions">Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
-                      {rules.map((rule) => (
-                        <tr key={rule._id} className={!rule.isActive ? 'is-inactive-row' : ''}>
-                          <td>
-                            <strong className="geo-state-text">{rule.state}</strong>
-                          </td>
-                          <td>
-                            {rule.city ? (
-                              <span className="geo-city-pill">{rule.city}</span>
-                            ) : (
-                              <span className="geo-fallback-pill">All Cities (Fallback)</span>
-                            )}
-                          </td>
-                          <td>
-                            <span className="geo-priority-chip">P{rule.priority ?? 1}</span>
-                          </td>
-                          <td>
-                            <span className="geo-exec-pill">
-                              {rule.assignedToUser?.name || 'User'}
-                            </span>
-                          </td>
+                      {rules.map((rule) => {
+                        const assignees =
+                          Array.isArray(rule.assignedToUsers) && rule.assignedToUsers.length > 0
+                            ? rule.assignedToUsers
+                            : rule.assignedToUser
+                              ? [rule.assignedToUser]
+                              : [];
+                        return (
+                          <tr key={rule._id} className={!rule.isActive ? 'is-inactive-row' : ''}>
+                            <td>
+                              <strong className="geo-state-text">{rule.state}</strong>
+                            </td>
+                            <td>
+                              {rule.city ? (
+                                <span className="geo-city-pill">{rule.city}</span>
+                              ) : (
+                                <span className="geo-fallback-pill">All Cities (Fallback)</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="geo-exec-list">
+                                {assignees.length > 0 ? (
+                                  assignees.map((u) => (
+                                    <span key={u._id || u.name} className="geo-exec-pill">
+                                      {u.name}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="geo-exec-pill">User</span>
+                                )}
+                              </div>
+                            </td>
                           <td>
                             <span
                               className={`geo-status-pill ${
@@ -346,6 +489,18 @@ export default function AssignmentRulesPage() {
                           {(canAssign || canDelete) && (
                             <td className="geo-col-actions">
                               <div className="geo-row-actions">
+                                {canAssign && rule.isActive && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={Zap}
+                                    loading={applyingId === rule._id}
+                                    onClick={() => handleApplyExisting(rule)}
+                                    title="Assign existing unassigned Contacts & Leads in this territory"
+                                  >
+                                    Sync Existing
+                                  </Button>
+                                )}
                                 {canAssign && (
                                   <Button
                                     variant="secondary"
@@ -370,7 +525,8 @@ export default function AssignmentRulesPage() {
                             </td>
                           )}
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

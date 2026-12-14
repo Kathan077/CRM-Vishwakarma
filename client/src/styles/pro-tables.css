@@ -164,7 +164,8 @@ table.contacts-table .contacts-col-check {
   table.quotations-table,
   table.orders-table,
   table.products-table,
-  table.users-table
+  table.users-table,
+  table.geo-table
 ) :is(
   .contacts-col-actions,
   .customers-col-actions,
@@ -172,7 +173,8 @@ table.contacts-table .contacts-col-check {
   .quotations-col-actions,
   .orders-col-actions,
   .products-col-actions,
-  .users-col-actions
+  .users-col-actions,
+  .geo-col-actions
 ) {
   text-align: center !important;
   white-space: nowrap;
@@ -256,6 +258,7 @@ table.contacts-table .contacts-col-check {
   .order-row-actions,
   .product-row-actions,
   .user-row-actions,
+  .geo-row-actions,
   .reports-row-actions
 ) {
   justify-content: center !important;
@@ -411,7 +414,12 @@ table.contacts-table .contacts-col-check {
   .user-status-pill,
   .user-company-pill,
   .user-protected-tag,
-  .user-view-only-tag
+  .user-view-only-tag,
+  .geo-city-pill,
+  .geo-fallback-pill,
+  .geo-priority-chip,
+  .geo-exec-pill,
+  .geo-status-pill
 ) {
   white-space: nowrap !important;
   flex-shrink: 0;

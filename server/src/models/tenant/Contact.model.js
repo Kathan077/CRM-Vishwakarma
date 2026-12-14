@@ -47,6 +47,13 @@ export const contactSchema = new mongoose.Schema(
     notes: { type: String, trim: true, default: '' },
     enteredBy: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, default: null },
+    // Equal-access assignees populated by Geo rules (or [assignedTo] on specific manual assignment)
+    assignedToIds: [{ type: mongoose.Schema.Types.ObjectId }],
+    assignmentMode: {
+      type: String,
+      enum: ['AUTO', 'MANUAL'],
+      default: 'MANUAL'
+    },
     status: {
       type: String,
       enum: CONTACT_STATUSES,
@@ -73,6 +80,7 @@ export const contactSchema = new mongoose.Schema(
 contactSchema.index({ status: 1, createdAt: -1 });
 contactSchema.index({ mobileNumber: 1 });
 contactSchema.index({ assignedTo: 1 });
+contactSchema.index({ assignedToIds: 1 });
 contactSchema.index({ labelIds: 1 });
 contactSchema.index({ phoneSyncedBy: 1 });
 contactSchema.index({ sourceDetails: 1 });

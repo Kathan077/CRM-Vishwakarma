@@ -29,6 +29,11 @@ export const checkPhoneDuplicate = asyncHandler(async (req, res) => {
   res.status(200).json(new ApiResponse(200, result, 'Phone check completed'));
 });
 
+export const checkContactDuplicates = asyncHandler(async (req, res) => {
+  const result = await contactService.checkContactDuplicates(req.tenantModels, req.body);
+  res.status(200).json(new ApiResponse(200, result, 'Duplicate validation completed'));
+});
+
 export const getContact = asyncHandler(async (req, res) => {
   const contact = await contactService.getContactById(req.tenantModels, req.params.id, req.user);
   res.status(200).json(new ApiResponse(200, contact, 'Contact details fetched'));

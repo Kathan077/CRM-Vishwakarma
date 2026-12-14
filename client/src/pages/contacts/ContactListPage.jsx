@@ -47,7 +47,7 @@ import { useToast } from '../../hooks/useToast.js';
 import { contactService } from '../../services/contactService.js';
 import { labelService } from '../../services/labelService.js';
 import { userService } from '../../services/userService.js';
-import { getInitials } from '../../utils/formatters.js';
+import { formatAssigneesSummary, getInitials } from '../../utils/formatters.js';
 import './ContactListPage.css';
 
 export default function ContactListPage() {
@@ -780,8 +780,13 @@ export default function ContactListPage() {
                             </td>
 
                             <td>
-                              {c.assignedToUser ? (
-                                <span className="contact-exec-pill">{c.assignedToUser.name}</span>
+                              {c.assignedToUser || (c.assignedToUsers && c.assignedToUsers.length > 0) ? (
+                                <span
+                                  className="contact-exec-pill"
+                                  title={formatAssigneesSummary(c, { full: true })}
+                                >
+                                  {formatAssigneesSummary(c)}
+                                </span>
                               ) : (
                                 <span className="contact-empty-cell">Unassigned</span>
                               )}
@@ -811,8 +816,8 @@ export default function ContactListPage() {
                                       singleContactName: `${c.contactPerson} (${c.companyName})`
                                     })
                                   }
-                                  title="Save to Phone (.vcf / QR)"
-                                  aria-label={`Save ${c.contactPerson} to phone`}
+                                  title="Download .vcf for Phone Contacts"
+                                  aria-label={`Download ${c.contactPerson} vCard for phone`}
                                 />
 
                                 <Button

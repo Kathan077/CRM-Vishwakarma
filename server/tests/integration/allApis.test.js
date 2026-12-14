@@ -538,6 +538,52 @@ test('4. All Tenant CRUD, Pipeline, FollowUps, Quotations, Orders, Dashboards & 
     .send({ countryCode: '+91', number: '9825112233' });
   assert.equal(checkPhoneRes.status, 200);
   assert.equal(checkPhoneRes.body.data.duplicate, true);
+  assert.equal(checkPhoneRes.body.data.hardBlock, true);
+
+  // Check-duplicate detects matching name (soft warning) + matching phone (hard block) & ignores self when excluded
+  const checkDupRes = await request(app)
+    .post('/api/v1/contacts/check-duplicate')
+    .set(headers)
+    .send({
+      companyName: `  baroda plastics ${tag}  `,
+      contactPerson: 'nilesh joshi',
+      countryCode: '+91',
+      number: '9825112233'
+    });
+  assert.equal(checkDupRes.status, 200);
+  assert.equal(checkDupRes.body.data.phoneDuplicate, true);
+  assert.equal(checkDupRes.body.data.phoneHardBlock, true);
+  assert.equal(checkDupRes.body.data.companyNameDuplicate, true);
+  assert.equal(checkDupRes.body.data.companyNameSoftWarning, true);
+  assert.equal(checkDupRes.body.data.contactPersonDuplicate, true);
+  assert.equal(checkDupRes.body.data.contactPersonSoftWarning, true);
+
+  const checkDupSelfRes = await request(app)
+    .post('/api/v1/contacts/check-duplicate')
+    .set(headers)
+    .send({
+      companyName: `Baroda Plastics ${tag}`,
+      contactPerson: 'Nilesh Joshi',
+      countryCode: '+91',
+      number: '9825112233',
+      excludeContactId: contactId
+    });
+  assert.equal(checkDupSelfRes.status, 200);
+  assert.equal(checkDupSelfRes.body.data.phoneDuplicate, false);
+  assert.equal(checkDupSelfRes.body.data.companyNameDuplicate, false);
+  assert.equal(checkDupSelfRes.body.data.contactPersonDuplicate, false);
+
+  // Duplicate Company Name / Contact Person with a DIFFERENT mobile number MUST still save (201)
+  const dupNameAllowRes = await request(app)
+    .post('/api/v1/contacts')
+    .set(headers)
+    .send({
+      companyName: `Baroda Plastics ${tag}`,
+      contactPerson: 'Nilesh Joshi',
+      mobileNumber: '9825199001'
+    });
+  assert.equal(dupNameAllowRes.status, 201);
+  await request(app).delete(`/api/v1/contacts/${dupNameAllowRes.body.data._id}`).set(headers);
 
   // Contact options + custom option add
   const optRes = await request(app).get('/api/v1/contacts/options').set(headers);
@@ -721,6 +767,10 @@ test('4. All Tenant CRUD, Pipeline, FollowUps, Quotations, Orders, Dashboards & 
     (e) => String(e.userId) === String(emp2Id)
   );
   assert.ok(emp2TodayStat && emp2TodayStat.total >= 1);
+  const emp2MonthStat = (fuCalendar.body.data.monthEmployeeCounts || []).find(
+    (e) => String(e.userId) === String(emp2Id)
+  );
+  assert.ok(emp2MonthStat && emp2MonthStat.total >= 1);
 
   const fuUpd = await request(app)
     .put(`/api/v1/follow-ups/${followUpId}`)
@@ -1291,5 +1341,805 @@ test('6. Direct Lead-Only Quotation -> PDF -> Order auto-customer conversion + e
   await request(app).delete(`/api/v1/quotations/${quoteData._id}`).set(headers);
   await request(app).delete(`/api/v1/leads/${leadId}`).set(headers);
   await request(app).delete(`/api/v1/customers/${autoCustomerId}`).set(headers);
+});
+
+test('6. Geo Auto-Assignment across Contacts & Leads: Bihar rule routes both to Employee and preserves Admin + Employee visibility', async () => {
+  const tag = uid();
+  const company1 = companies[0];
+  const adminHeaders = {
+    Authorization: `Bearer ${superAdminToken}`,
+    'x-company-id': String(company1._id)
+  };
+
+  // Create two sales employees in company1: Bihar rep & Gujarat rep
+  const biharEmpRes = await request(app)
+    .post('/api/v1/users')
+    .set('Authorization', `Bearer ${superAdminToken}`)
+    .send({
+      name: `Bihar Rep ${tag}`,
+      loginId: `bihar_${tag}`,
+      password: 'Password@123',
+      role: 'SALES_EMPLOYEE',
+      assignedCompanyIds: [String(company1._id)]
+    });
+  assert.equal(biharEmpRes.status, 201);
+  const biharEmpId = biharEmpRes.body.data._id;
+
+  const otherEmpRes = await request(app)
+    .post('/api/v1/users')
+    .set('Authorization', `Bearer ${superAdminToken}`)
+    .send({
+      name: `Other Rep ${tag}`,
+      loginId: `other_${tag}`,
+      password: 'Password@123',
+      role: 'SALES_EMPLOYEE',
+      assignedCompanyIds: [String(company1._id)]
+    });
+  assert.equal(otherEmpRes.status, 201);
+  const otherEmpId = otherEmpRes.body.data._id;
+
+  const [biharLoginRes, otherLoginRes] = await Promise.all([
+    request(app).post('/api/v1/auth/login').send({ loginId: `bihar_${tag}`, password: 'Password@123' }),
+    request(app).post('/api/v1/auth/login').send({ loginId: `other_${tag}`, password: 'Password@123' })
+  ]);
+  assert.equal(biharLoginRes.status, 200);
+  assert.equal(otherLoginRes.status, 200);
+
+  const biharHeaders = {
+    Authorization: `Bearer ${biharLoginRes.body.data.accessToken}`,
+    'x-company-id': String(company1._id)
+  };
+  const otherHeaders = {
+    Authorization: `Bearer ${otherLoginRes.body.data.accessToken}`,
+    'x-company-id': String(company1._id)
+  };
+
+  let ruleId = null;
+  let fallbackRuleId = null;
+  let preContactId = null;
+  let preLeadId = null;
+  let newContactId = null;
+  let newLeadId = null;
+
+  try {
+    // 1) Create an unassigned Patna (Bihar) Contact & Lead BEFORE creating the rule
+    const preContactRes = await request(app)
+      .post('/api/v1/contacts')
+      .set(adminHeaders)
+      .send({
+        companyName: `Patna PreContact ${tag}`,
+        contactPerson: 'Ravi Kumar',
+        mobileNumber: `99110${String(tag).slice(-5)}`,
+        city: 'Patna',
+        state: 'Bihar'
+      });
+    assert.equal(preContactRes.status, 201);
+    assert.equal(preContactRes.body.data.assignedTo, null);
+    preContactId = preContactRes.body.data._id;
+
+    const preLeadRes = await request(app)
+      .post('/api/v1/leads')
+      .set(adminHeaders)
+      .send({
+        customerOrCompanyName: `Gaya PreLead ${tag}`,
+        contactPerson: 'Suresh Yadav',
+        mobileNumber: `99220${String(tag).slice(-5)}`,
+        city: 'Patna',
+        state: 'Bihar'
+      });
+    assert.equal(preLeadRes.status, 201);
+    assert.equal(preLeadRes.body.data.assignedTo, null);
+    preLeadId = preLeadRes.body.data._id;
+
+    // 2) Create exact Patna (Bihar) Geo Rule with applyToExisting = true
+    const ruleRes = await request(app)
+      .post('/api/v1/assignment-rules')
+      .set(adminHeaders)
+      .send({
+        state: 'Bihar',
+        city: 'Patna',
+        assignedTo: biharEmpId,
+        priority: 1,
+        isActive: true,
+        applyToExisting: true
+      });
+    assert.equal(ruleRes.status, 201);
+    assert.equal(ruleRes.body.data.assignedToUser?.name, `Bihar Rep ${tag}`);
+    assert.equal(ruleRes.body.data.syncStats?.contactsUpdated, 1);
+    assert.equal(ruleRes.body.data.syncStats?.leadsUpdated, 1);
+    ruleId = ruleRes.body.data._id;
+
+    // Create state-wide Bihar fallback rule for any city in Bihar
+    const fallbackRes = await request(app)
+      .post('/api/v1/assignment-rules')
+      .set(adminHeaders)
+      .send({
+        state: 'Bihar',
+        city: '',
+        assignedTo: biharEmpId,
+        priority: 2,
+        isActive: true,
+        applyToExisting: false
+      });
+    assert.equal(fallbackRes.status, 201);
+    fallbackRuleId = fallbackRes.body.data._id;
+
+    // 3) Check live /match endpoint for Bihar fallback
+    const matchRes = await request(app)
+      .get('/api/v1/assignment-rules/match')
+      .query({ state: 'Bihar', city: 'Muzaffarpur' })
+      .set(adminHeaders);
+    assert.equal(matchRes.status, 200);
+    assert.equal(matchRes.body.data.matched, true);
+    assert.equal(String(matchRes.body.data.assignedTo), String(biharEmpId));
+
+    // 4) Create NEW Contact & NEW Lead in Bihar without manual assignedTo -> auto-assigned via Geo Rule
+    const newContactRes = await request(app)
+      .post('/api/v1/contacts')
+      .set(adminHeaders)
+      .send({
+        companyName: `Muzaffarpur Polymers ${tag}`,
+        contactPerson: 'Amit Singh',
+        mobileNumber: `99330${String(tag).slice(-5)}`,
+        city: 'Muzaffarpur',
+        state: 'Bihar'
+      });
+    assert.equal(newContactRes.status, 201);
+    assert.equal(String(newContactRes.body.data.assignedTo), String(biharEmpId));
+    newContactId = newContactRes.body.data._id;
+
+    const newLeadRes = await request(app)
+      .post('/api/v1/leads')
+      .set(adminHeaders)
+      .send({
+        customerOrCompanyName: `Bhagalpur Plastics ${tag}`,
+        contactPerson: 'Vikash Verma',
+        mobileNumber: `99440${String(tag).slice(-5)}`,
+        city: 'Bhagalpur',
+        state: 'Bihar'
+      });
+    assert.equal(newLeadRes.status, 201);
+    assert.equal(String(newLeadRes.body.data.assignedTo), String(biharEmpId));
+    assert.equal(newLeadRes.body.data.assignmentMode, 'AUTO');
+    newLeadId = newLeadRes.body.data._id;
+
+    // 5) Verify Bihar Rep sees both Contacts and both Leads across list, pipeline, & employee dashboard
+    const [empContactsRes, empLeadsRes, empPipelineRes, empDashRes, adminLeadsRes, otherLeadsRes] =
+      await Promise.all([
+        request(app).get('/api/v1/contacts').set(biharHeaders),
+        request(app).get('/api/v1/leads').set(biharHeaders),
+        request(app).get('/api/v1/leads/pipeline').set(biharHeaders),
+        request(app).get('/api/v1/dashboard/employee').set(biharHeaders),
+        request(app).get('/api/v1/leads').query({ limit: 50 }).set(adminHeaders),
+        request(app).get('/api/v1/leads').set(otherHeaders)
+      ]);
+
+    assert.equal(empContactsRes.status, 200);
+    const empContactIds = new Set(empContactsRes.body.data.map((c) => String(c._id)));
+    assert.ok(empContactIds.has(String(preContactId)));
+    assert.ok(empContactIds.has(String(newContactId)));
+
+    assert.equal(empLeadsRes.status, 200);
+    const empLeadIds = new Set(empLeadsRes.body.data.map((l) => String(l._id)));
+    assert.ok(empLeadIds.has(String(preLeadId)));
+    assert.ok(empLeadIds.has(String(newLeadId)));
+
+    assert.equal(empPipelineRes.status, 200);
+    const pipelineLeadIds = new Set(
+      (empPipelineRes.body.data.Assigned || []).map((l) => String(l._id))
+    );
+    assert.ok(pipelineLeadIds.has(String(preLeadId)));
+    assert.ok(pipelineLeadIds.has(String(newLeadId)));
+
+    assert.equal(empDashRes.status, 200);
+    assert.ok(empDashRes.body.data.assignedLeadsCount >= 2);
+    assert.ok(empDashRes.body.data.totalContacts >= 2);
+
+    assert.equal(adminLeadsRes.status, 200);
+    const adminLeadIds = new Set(adminLeadsRes.body.data.map((l) => String(l._id)));
+    assert.ok(adminLeadIds.has(String(preLeadId)));
+    assert.ok(adminLeadIds.has(String(newLeadId)));
+
+    assert.equal(otherLeadsRes.status, 200);
+    const otherLeadIds = new Set(otherLeadsRes.body.data.map((l) => String(l._id)));
+    assert.ok(!otherLeadIds.has(String(preLeadId)));
+    assert.ok(!otherLeadIds.has(String(newLeadId)));
+  } finally {
+    await Promise.all([
+      preLeadId ? request(app).delete(`/api/v1/leads/${preLeadId}`).set(adminHeaders) : null,
+      newLeadId ? request(app).delete(`/api/v1/leads/${newLeadId}`).set(adminHeaders) : null,
+      preContactId ? request(app).delete(`/api/v1/contacts/${preContactId}`).set(adminHeaders) : null,
+      newContactId ? request(app).delete(`/api/v1/contacts/${newContactId}`).set(adminHeaders) : null,
+      ruleId ? request(app).delete(`/api/v1/assignment-rules/${ruleId}`).set(adminHeaders) : null,
+      fallbackRuleId
+        ? request(app).delete(`/api/v1/assignment-rules/${fallbackRuleId}`).set(adminHeaders)
+        : null
+    ]);
+
+    const { User, RefreshToken } = getMasterModels();
+    await RefreshToken.deleteMany({ userId: { $in: [biharEmpId, otherEmpId] } });
+    await User.deleteMany({ _id: { $in: [biharEmpId, otherEmpId] } });
+  }
+});
+
+test('8. Quotation custom manual items auto-save into Products Catalog once and skip when saveToCatalog=false', async () => {
+  const company1 = companies[0];
+  const headers = {
+    Authorization: `Bearer ${superAdminToken}`,
+    'x-company-id': String(company1._id)
+  };
+  const tag = uid();
+  const customProductTitle = `75MM Barrier Screw Set ${tag}`;
+  const skippedItemTitle = `One-Time Freight Charge ${tag}`;
+
+  let leadId = null;
+  let quote1Id = null;
+  let quote2Id = null;
+  let createdProductId = null;
+
+  try {
+    const leadRes = await request(app)
+      .post('/api/v1/leads')
+      .set(headers)
+      .send({
+        customerOrCompanyName: `AutoCatalog Buyer ${tag}`,
+        contactPerson: 'Suresh Desai',
+        mobileNumber: '9825101199',
+        city: 'Surat',
+        state: 'Gujarat',
+        source: 'Direct'
+      });
+    assert.equal(leadRes.status, 201);
+    leadId = leadRes.body.data._id;
+
+    // 1) Create quotation with 1 auto-saved custom item and 1 skipped item
+    const quote1Res = await request(app)
+      .post('/api/v1/quotations')
+      .set(headers)
+      .send({
+        leadId,
+        items: [
+          {
+            productId: null,
+            productName: customProductTitle,
+            sku: `SKU-${tag}`,
+            hsnCode: '8477',
+            description: 'Custom machine spec assembly',
+            subSections: [
+              {
+                heading: 'SCREW',
+                specs: [{ label: 'Diameter', value: '75mm / 32:1' }]
+              }
+            ],
+            quantity: 1,
+            unit: 'SET',
+            unitPrice: 125000,
+            gstRate: 18,
+            saveToCatalog: true
+          },
+          {
+            productId: null,
+            productName: skippedItemTitle,
+            quantity: 1,
+            unit: 'Nos',
+            unitPrice: 2500,
+            gstRate: 18,
+            saveToCatalog: false
+          }
+        ],
+        closingNote: 'Custom closing thank you note.',
+        signatoryPhone: '+91-9988776655',
+        signatoryEmail: 'sales.custom@vishwakarmaplast.test',
+        bankDetails: {
+          bankName: 'ICICI Bank Ltd.',
+          accountNumber: '123456789012',
+          ifscCode: 'ICIC0000123'
+        }
+      });
+    assert.equal(quote1Res.status, 201);
+    quote1Id = quote1Res.body.data._id;
+    assert.equal(quote1Res.body.data.closingNote, 'Custom closing thank you note.');
+    assert.equal(quote1Res.body.data.signatoryPhone, '+91-9988776655');
+    assert.equal(quote1Res.body.data.signatoryEmail, 'sales.custom@vishwakarmaplast.test');
+    assert.equal(quote1Res.body.data.companySnapshot.bankDetails.bankName, 'ICICI Bank Ltd.');
+    assert.equal(quote1Res.body.data.companySnapshot.bankDetails.accountNumber, '123456789012');
+
+    const quotePdfRes = await request(app)
+      .get(`/api/v1/quotations/${quote1Id}/pdf`)
+      .set(headers);
+    assert.equal(quotePdfRes.status, 200);
+    assert.equal(quote1Res.body.data.autoAddedProducts.length, 1);
+    assert.equal(quote1Res.body.data.autoAddedProducts[0].name, customProductTitle);
+
+    createdProductId = quote1Res.body.data.items[0].productId;
+    assert.ok(createdProductId);
+    assert.equal(quote1Res.body.data.items[1].productId, null);
+
+    // Verify Products Catalog lists the new product with technical specs and NOT the skipped item
+    const catalogRes = await request(app)
+      .get(`/api/v1/products?search=${encodeURIComponent(tag)}`)
+      .set(headers);
+    assert.equal(catalogRes.status, 200);
+    assert.equal(catalogRes.body.data.length, 1);
+    assert.equal(String(catalogRes.body.data[0]._id), String(createdProductId));
+    assert.equal(catalogRes.body.data[0].sku, `SKU-${tag}`.toUpperCase());
+    assert.equal(catalogRes.body.data[0].basePrice, 125000);
+    assert.equal(catalogRes.body.data[0].subSections[0].heading, 'SCREW');
+
+    // 2) Creating another quotation with exact same name (different case/spacing) links existing product & avoids duplicate
+    const quote2Res = await request(app)
+      .post('/api/v1/quotations')
+      .set(headers)
+      .send({
+        leadId,
+        items: [
+          {
+            productId: null,
+            productName: `  ${customProductTitle.toLowerCase()}  `,
+            quantity: 2,
+            unit: 'SET',
+            unitPrice: 130000,
+            gstRate: 18,
+            saveToCatalog: true
+          }
+        ]
+      });
+    assert.equal(quote2Res.status, 201);
+    quote2Id = quote2Res.body.data._id;
+    assert.equal(quote2Res.body.data.autoAddedProducts.length, 0);
+    assert.equal(String(quote2Res.body.data.items[0].productId), String(createdProductId));
+  } finally {
+    const { Product } = getTenantModels(company1.dbName);
+    await Promise.all([
+      quote1Id ? request(app).delete(`/api/v1/quotations/${quote1Id}`).set(headers) : null,
+      quote2Id ? request(app).delete(`/api/v1/quotations/${quote2Id}`).set(headers) : null,
+      leadId ? request(app).delete(`/api/v1/leads/${leadId}`).set(headers) : null,
+      createdProductId ? Product.findByIdAndDelete(createdProductId) : null
+    ]);
+  }
+});
+
+test('9. Master Options & Spec Presets Master CRUD APIs', async () => {
+  const company1 = companies[0];
+  const headers = {
+    Authorization: `Bearer ${superAdminToken}`,
+    'x-company-id': String(company1._id)
+  };
+  const tag = uid();
+
+  // List seeded master options grouped by category
+  const listRes = await request(app).get('/api/v1/master-options').set(headers);
+  assert.equal(listRes.status, 200);
+  assert.ok(listRes.body.data.grouped.CONTACT_SOURCE.length >= 1);
+  assert.ok(listRes.body.data.grouped.INDUSTRY_TYPE.length >= 1);
+  assert.ok(listRes.body.data.grouped.LEAD_SOURCE.length >= 1);
+  assert.ok(listRes.body.data.grouped.PAYMENT_TERM.length >= 1);
+  assert.ok(listRes.body.data.grouped.COMMERCIAL_TERM.length >= 1);
+
+  // Create, update & delete multi-line COMMERCIAL_TERM template
+  const createCommRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({
+      category: 'COMMERCIAL_TERM',
+      label: `Custom T&C ${tag}`,
+      value: 'Line 1: Ex-Works\nLine 2: GST 18% extra'
+    });
+  assert.equal(createCommRes.status, 201);
+  assert.equal(createCommRes.body.data.value, 'Line 1: Ex-Works\nLine 2: GST 18% extra');
+  const commId = createCommRes.body.data._id;
+
+  const updCommRes = await request(app)
+    .put(`/api/v1/master-options/${commId}`)
+    .set(headers)
+    .send({
+      label: `Updated T&C ${tag}`,
+      value: 'Line 1: FOB Mundra\nLine 2: LC at Sight'
+    });
+  assert.equal(updCommRes.status, 200);
+  assert.equal(updCommRes.body.data.value, 'Line 1: FOB Mundra\nLine 2: LC at Sight');
+  await request(app).delete(`/api/v1/master-options/${commId}`).set(headers);
+
+  // Create, reject duplicate (409), rename (PUT), and delete (DELETE) a Master Option
+  const createOptRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({ category: 'INDUSTRY_TYPE', label: `Custom Extrusion ${tag}` });
+  assert.equal(createOptRes.status, 201);
+  const optId = createOptRes.body.data._id;
+
+  const dupOptRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({ category: 'INDUSTRY_TYPE', label: `custom extrusion ${tag}` });
+  assert.equal(dupOptRes.status, 409);
+
+  const updOptRes = await request(app)
+    .put(`/api/v1/master-options/${optId}`)
+    .set(headers)
+    .send({ label: `Renamed Extrusion ${tag}` });
+  assert.equal(updOptRes.status, 200);
+  assert.equal(updOptRes.body.data.label, `Renamed Extrusion ${tag}`);
+
+  const delOptRes = await request(app)
+    .delete(`/api/v1/master-options/${optId}`)
+    .set(headers);
+  assert.equal(delOptRes.status, 200);
+
+  // Create, update via PUT, and delete a Tech Spec Preset
+  const createPresetRes = await request(app)
+    .post('/api/v1/products/spec-presets')
+    .set(headers)
+    .send({
+      title: `Preset ${tag}`,
+      category: 'BARREL',
+      hsnCode: '8477',
+      subSections: [{ heading: 'BARREL', specs: [{ label: 'Length', value: '1800mm' }] }]
+    });
+  assert.equal(createPresetRes.status, 201);
+  const presetId = createPresetRes.body.data._id;
+
+  const updPresetRes = await request(app)
+    .put(`/api/v1/products/spec-presets/${presetId}`)
+    .set(headers)
+    .send({
+      title: `Preset Updated ${tag}`,
+      category: 'SCREW BARREL',
+      hsnCode: '8477',
+      subSections: [{ heading: 'BARREL', specs: [{ label: 'Length', value: '2000mm' }] }]
+    });
+  assert.equal(updPresetRes.status, 200);
+  assert.equal(updPresetRes.body.data.title, `Preset Updated ${tag}`);
+  assert.equal(updPresetRes.body.data.subSections[0].specs[0].value, '2000mm');
+
+  const delPresetRes = await request(app)
+    .delete(`/api/v1/products/spec-presets/${presetId}`)
+    .set(headers);
+  assert.equal(delPresetRes.status, 200);
+
+  // Unified Sources sync across Contacts & Leads
+  const createSrcRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({ category: 'CONTACT_SOURCE', label: `Unified Expo ${tag}` });
+  assert.equal(createSrcRes.status, 201);
+  const srcId = createSrcRes.body.data._id;
+
+  const [contactOptsAfterAdd, leadSourcesAfterAdd] = await Promise.all([
+    request(app).get('/api/v1/contacts/options').set(headers),
+    request(app).get('/api/v1/leads/sources').set(headers)
+  ]);
+  assert.ok(contactOptsAfterAdd.body.data.sources.includes(`Unified Expo ${tag}`));
+  assert.ok(leadSourcesAfterAdd.body.data.includes(`Unified Expo ${tag}`));
+
+  await request(app).delete(`/api/v1/master-options/${srcId}`).set(headers);
+  const leadSourcesAfterDel = await request(app).get('/api/v1/leads/sources').set(headers);
+  assert.ok(!leadSourcesAfterDel.body.data.includes(`Unified Expo ${tag}`));
+
+  // Industry Type saved on Lead & inherited from Contact seamlessly
+  const manualLeadIndRes = await request(app)
+    .post('/api/v1/leads')
+    .set(headers)
+    .send({
+      customerOrCompanyName: `Ind Lead ${tag}`,
+      contactPerson: 'Jayesh Bhai',
+      mobileNumber: '9825101188',
+      city: 'Rajkot',
+      state: 'Gujarat',
+      source: 'Direct',
+      industryType: 'Plastic Recycling'
+    });
+  assert.equal(manualLeadIndRes.status, 201);
+  assert.equal(manualLeadIndRes.body.data.industryType, 'Plastic Recycling');
+  await request(app).delete(`/api/v1/leads/${manualLeadIndRes.body.data._id}`).set(headers);
+
+  // Bank Details & Closing Messages in Master
+  const listBankCloseRes = await request(app).get('/api/v1/master-options').set(headers);
+  assert.equal(listBankCloseRes.status, 200);
+  assert.ok(Array.isArray(listBankCloseRes.body.data.grouped.CLOSING_NOTE));
+  assert.ok(listBankCloseRes.body.data.grouped.CLOSING_NOTE.length >= 1);
+
+  const bankPayload = JSON.stringify({
+    accountName: `Bank Beneficiary ${tag}`,
+    accountType: 'Current Account',
+    bankName: 'ICICI Bank Ltd.',
+    branch: 'Naroda',
+    accountNumber: `998877${tag.slice(-4)}`,
+    ifscCode: 'ICIC0001234',
+    swiftCode: '',
+    branchAddress: 'Naroda GIDC, Ahmedabad'
+  });
+  const createBankRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({
+      category: 'BANK_DETAIL',
+      label: `ICICI Account ${tag}`,
+      value: bankPayload
+    });
+  assert.equal(createBankRes.status, 201);
+  const bankOptId = createBankRes.body.data._id;
+  assert.equal(JSON.parse(createBankRes.body.data.value).ifscCode, 'ICIC0001234');
+
+  const createCloseRes = await request(app)
+    .post('/api/v1/master-options')
+    .set(headers)
+    .send({
+      category: 'CLOSING_NOTE',
+      label: `Export Closing ${tag}`,
+      value: 'Line 1\nLine 2 thank you.'
+    });
+  assert.equal(createCloseRes.status, 201);
+  assert.ok(createCloseRes.body.data.value.includes('\n'));
+  const closeOptId = createCloseRes.body.data._id;
+
+  const updCloseRes = await request(app)
+    .put(`/api/v1/master-options/${closeOptId}`)
+    .set(headers)
+    .send({
+      label: `Export Closing Updated ${tag}`,
+      value: 'Updated Line 1\nUpdated Line 2.'
+    });
+  assert.equal(updCloseRes.status, 200);
+  assert.equal(updCloseRes.body.data.value, 'Updated Line 1\nUpdated Line 2.');
+
+  await Promise.all([
+    request(app).delete(`/api/v1/master-options/${bankOptId}`).set(headers),
+    request(app).delete(`/api/v1/master-options/${closeOptId}`).set(headers)
+  ]);
+});
+
+test('10. Multi-Employee Equal-Priority Geo Rule gives shared visibility & handling, while Specific Manual Assign restricts to 1 employee', async () => {
+  const tag = uid();
+  const company1 = companies[0];
+  const adminHeaders = {
+    Authorization: `Bearer ${superAdminToken}`,
+    'x-company-id': String(company1._id)
+  };
+
+  const makeRep = async (prefix) => {
+    const uRes = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        name: `${prefix} ${tag}`,
+        loginId: `${prefix.toLowerCase()}_${tag}`,
+        password: 'Password@123',
+        role: 'SALES_EMPLOYEE',
+        assignedCompanyIds: [String(company1._id)]
+      });
+    assert.equal(uRes.status, 201);
+    const loginRes = await request(app).post('/api/v1/auth/login').send({
+      loginId: `${prefix.toLowerCase()}_${tag}`,
+      password: 'Password@123'
+    });
+    assert.equal(loginRes.status, 200);
+    return {
+      id: uRes.body.data._id,
+      headers: {
+        Authorization: `Bearer ${loginRes.body.data.accessToken}`,
+        'x-company-id': String(company1._id)
+      }
+    };
+  };
+
+  const [repA, repB, repC] = await Promise.all([
+    makeRep('GujRepA'),
+    makeRep('GujRepB'),
+    makeRep('MahaRepC')
+  ]);
+
+  let multiRuleId = null;
+  let sharedContactId = null;
+  let sharedLeadId = null;
+  let sharedFollowUpId = null;
+
+  try {
+    // 1) Create ONE Gujarat Geo Rule with 2 equal-priority employees (no priority input)
+    const ruleRes = await request(app)
+      .post('/api/v1/assignment-rules')
+      .set(adminHeaders)
+      .send({
+        state: 'Gujarat',
+        city: '',
+        assignedToIds: [String(repA.id), String(repB.id)],
+        isActive: true,
+        applyToExisting: false
+      });
+    assert.equal(ruleRes.status, 201);
+    multiRuleId = ruleRes.body.data._id;
+    assert.deepEqual(
+      ruleRes.body.data.assignedToIds.map(String),
+      [String(repA.id), String(repB.id)]
+    );
+    assert.equal(ruleRes.body.data.assignedToUsers.length, 2);
+
+    // Match endpoint previews all equal-access employees
+    const matchRes = await request(app)
+      .get('/api/v1/assignment-rules/match')
+      .query({ state: 'Gujarat', city: 'Vadodara' })
+      .set(adminHeaders);
+    assert.equal(matchRes.status, 200);
+    assert.equal(matchRes.body.data.matched, true);
+    assert.deepEqual(matchRes.body.data.assignedToIds, [String(repA.id), String(repB.id)]);
+
+    // 2) Create Contact + Lead in Gujarat without manual assignedTo -> Geo Rule assigns BOTH repA & repB
+    const contactRes = await request(app)
+      .post('/api/v1/contacts')
+      .set(adminHeaders)
+      .send({
+        companyName: `Vadodara Shared Plastics ${tag}`,
+        contactPerson: 'Hitesh Patel',
+        mobileNumber: `98251${String(tag).slice(-5)}`,
+        city: 'Vadodara',
+        state: 'Gujarat'
+      });
+    assert.equal(contactRes.status, 201);
+    sharedContactId = contactRes.body.data._id;
+    assert.deepEqual(
+      contactRes.body.data.assignedToIds.map(String),
+      [String(repA.id), String(repB.id)]
+    );
+
+    const leadRes = await request(app)
+      .post('/api/v1/leads')
+      .set(adminHeaders)
+      .send({
+        customerOrCompanyName: `Vadodara Shared Lead ${tag}`,
+        contactPerson: 'Hitesh Patel',
+        mobileNumber: `98252${String(tag).slice(-5)}`,
+        city: 'Vadodara',
+        state: 'Gujarat',
+        nextFollowUpDate: new Date(Date.now() + 86400000).toISOString()
+      });
+    assert.equal(leadRes.status, 201);
+    sharedLeadId = leadRes.body.data._id;
+    assert.equal(leadRes.body.data.assignmentMode, 'AUTO');
+    assert.deepEqual(
+      leadRes.body.data.assignedToIds.map(String),
+      [String(repA.id), String(repB.id)]
+    );
+
+    // 3) BOTH repA and repB see & can handle Contact, Lead, and Follow-up; repC cannot
+    const [aLeads, bLeads, cLeads, aContacts, bContacts, bDetail, bFollowUps] = await Promise.all([
+      request(app).get('/api/v1/leads').set(repA.headers),
+      request(app).get('/api/v1/leads').set(repB.headers),
+      request(app).get('/api/v1/leads').set(repC.headers),
+      request(app).get('/api/v1/contacts').set(repA.headers),
+      request(app).get('/api/v1/contacts').set(repB.headers),
+      request(app).get(`/api/v1/leads/${sharedLeadId}`).set(repB.headers),
+      request(app).get('/api/v1/follow-ups').query({ leadId: sharedLeadId }).set(repB.headers)
+    ]);
+
+    assert.ok(aLeads.body.data.some((l) => String(l._id) === String(sharedLeadId)));
+    assert.ok(bLeads.body.data.some((l) => String(l._id) === String(sharedLeadId)));
+    assert.ok(!cLeads.body.data.some((l) => String(l._id) === String(sharedLeadId)));
+    assert.ok(aContacts.body.data.some((c) => String(c._id) === String(sharedContactId)));
+    assert.ok(bContacts.body.data.some((c) => String(c._id) === String(sharedContactId)));
+    assert.equal(bDetail.status, 200);
+    assert.ok(bFollowUps.body.data.length >= 1);
+    sharedFollowUpId = bFollowUps.body.data[0]._id;
+
+    // repB can handle the Lead (update status & add remark)
+    const bStatusRes = await request(app)
+      .patch(`/api/v1/leads/${sharedLeadId}/status`)
+      .set(repB.headers)
+      .send({ status: 'Follow-up Required', remark: 'Called by Rep B equally' });
+    assert.equal(bStatusRes.status, 200);
+
+    const bRemarkRes = await request(app)
+      .post(`/api/v1/leads/${sharedLeadId}/remarks`)
+      .set(repB.headers)
+      .send({ remark: 'Rep B handled territory enquiry' });
+    assert.equal(bRemarkRes.status, 201);
+
+    // 4) Admin SPECIFICALLY assigns this Lead to ONLY repA -> repB loses access immediately!
+    const specificAssignRes = await request(app)
+      .patch(`/api/v1/leads/${sharedLeadId}/assign`)
+      .set(adminHeaders)
+      .send({ assignedTo: repA.id, remark: 'Dedicated to Rep A only' });
+    assert.equal(specificAssignRes.status, 200);
+    assert.equal(specificAssignRes.body.data.assignmentMode, 'MANUAL');
+    assert.deepEqual(specificAssignRes.body.data.assignedToIds.map(String), [String(repA.id)]);
+
+    const [aAfter, bAfterList, bAfterDetail, bAfterFollowUps] = await Promise.all([
+      request(app).get(`/api/v1/leads/${sharedLeadId}`).set(repA.headers),
+      request(app).get('/api/v1/leads').set(repB.headers),
+      request(app).get(`/api/v1/leads/${sharedLeadId}`).set(repB.headers),
+      request(app).get('/api/v1/follow-ups').query({ leadId: sharedLeadId }).set(repB.headers)
+    ]);
+    assert.equal(aAfter.status, 200);
+    assert.ok(!bAfterList.body.data.some((l) => String(l._id) === String(sharedLeadId)));
+    assert.equal(bAfterDetail.status, 403);
+    assert.equal(bAfterFollowUps.body.data.length, 0);
+  } finally {
+    await Promise.all([
+      sharedFollowUpId
+        ? request(app).delete(`/api/v1/follow-ups/${sharedFollowUpId}`).set(adminHeaders)
+        : null,
+      sharedLeadId ? request(app).delete(`/api/v1/leads/${sharedLeadId}`).set(adminHeaders) : null,
+      sharedContactId
+        ? request(app).delete(`/api/v1/contacts/${sharedContactId}`).set(adminHeaders)
+        : null,
+      multiRuleId
+        ? request(app).delete(`/api/v1/assignment-rules/${multiRuleId}`).set(adminHeaders)
+        : null
+    ]);
+
+    const { User, RefreshToken } = getMasterModels();
+    await RefreshToken.deleteMany({ userId: { $in: [repA.id, repB.id, repC.id] } });
+    await User.deleteMany({ _id: { $in: [repA.id, repB.id, repC.id] } });
+  }
+});
+
+test('11. Mobile Read-Only session allows all GET APIs, preserves lock across refresh, and blocks writes with 403', async () => {
+  const company1 = companies[0];
+  const mobileLoginRes = await request(app).post('/api/v1/auth/login').send({
+    loginId: 'superadmin',
+    password: 'ChangeMe@123',
+    clientMode: 'mobile-readonly'
+  });
+  assert.equal(mobileLoginRes.status, 200);
+  assert.equal(mobileLoginRes.body.data.clientMode, 'mobile-readonly');
+
+  const { accessToken, refreshToken } = mobileLoginRes.body.data;
+  const mobileHeaders = {
+    Authorization: `Bearer ${accessToken}`,
+    'x-company-id': String(company1._id),
+    'x-client-mode': 'mobile-readonly'
+  };
+
+  // All GET endpoints succeed in mobile-readonly mode
+  const [dashRes, leadsRes, contactsRes, quotesRes] = await Promise.all([
+    request(app).get('/api/v1/dashboard/company').set(mobileHeaders),
+    request(app).get('/api/v1/leads').set(mobileHeaders),
+    request(app).get('/api/v1/contacts').set(mobileHeaders),
+    request(app).get('/api/v1/quotations').set(mobileHeaders)
+  ]);
+  assert.equal(dashRes.status, 200);
+  assert.equal(leadsRes.status, 200);
+  assert.equal(contactsRes.status, 200);
+  assert.equal(quotesRes.status, 200);
+
+  // Any write attempt (even without x-client-mode header!) is blocked by JWT claim
+  const writeBlockedRes = await request(app)
+    .post('/api/v1/leads')
+    .set({
+      Authorization: `Bearer ${accessToken}`,
+      'x-company-id': String(company1._id)
+    })
+    .send({
+      customerOrCompanyName: 'Blocked Mobile Create',
+      contactPerson: 'Tester',
+      mobileNumber: '9999988888',
+      city: 'Surat',
+      state: 'Gujarat'
+    });
+  assert.equal(writeBlockedRes.status, 403);
+
+  // Refresh token rotation keeps clientMode = 'mobile-readonly'
+  const refreshRes = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('x-client-mode', 'mobile-readonly')
+    .send({ refreshToken });
+  assert.equal(refreshRes.status, 200);
+  assert.equal(refreshRes.body.data.clientMode, 'mobile-readonly');
+
+  const rotatedWriteRes = await request(app)
+    .post('/api/v1/contacts')
+    .set({
+      Authorization: `Bearer ${refreshRes.body.data.accessToken}`,
+      'x-company-id': String(company1._id)
+    })
+    .send({
+      companyName: 'Blocked After Refresh',
+      contactPerson: 'Tester',
+      mobileNumber: '9888877777'
+    });
+  assert.equal(rotatedWriteRes.status, 403);
+
+  await request(app).post('/api/v1/auth/logout').send({
+    refreshToken: refreshRes.body.data.refreshToken
+  });
 });
 

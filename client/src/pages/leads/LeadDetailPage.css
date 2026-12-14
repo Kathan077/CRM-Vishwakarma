@@ -175,7 +175,11 @@
     color 0.16s ease;
 }
 
-.lead-stage-step:hover:not(:disabled) {
+.lead-stage-step.is-readonly {
+  cursor: default;
+}
+
+.lead-stage-step:not(.is-readonly):hover:not(:disabled) {
   border-color: rgba(37, 99, 235, 0.35);
   color: #0f172a;
 }
@@ -274,6 +278,90 @@
 .lead-action-input:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.lead-followup-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lead-followup-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lead-followup-mini-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 53, 84, 0.1);
+  background: rgba(255, 255, 255, 0.78);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+}
+
+.lead-followup-mini-row:hover {
+  border-color: rgba(37, 99, 235, 0.36);
+  background: #ffffff;
+  transform: translate3d(0, -1px, 0);
+}
+
+.lead-followup-mini-row.is-pending {
+  border-color: rgba(245, 158, 11, 0.28);
+  background: rgba(255, 251, 235, 0.78);
+}
+
+.lead-followup-mini-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.lead-followup-mini-status {
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.lead-followup-mini-status.is-pending {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+.lead-followup-mini-status.is-done {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.lead-followup-mini-note {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.lead-followup-empty-note {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px dashed rgba(15, 53, 84, 0.16);
+  font-size: 0.77rem;
+  color: #64748b;
 }
 
 /* ==================== TIMELINE CARD ==================== */

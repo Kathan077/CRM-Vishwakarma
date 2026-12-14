@@ -15,9 +15,18 @@ import { ROLES } from '../../config/constants.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
 import { quotationService } from '../../services/quotationService.js';
+import { masterOptionService } from '../../services/masterOptionService.js';
 import { whatsappService } from '../../services/whatsappService.js';
 import { formatDate, formatINR } from '../../utils/formatters.js';
+import {
+  WA_TEMPLATE_CATEGORIES,
+  buildTemplateVariableMap,
+  pickDefaultWhatsAppTemplate,
+  renderWhatsAppTemplate,
+  sortWhatsAppTemplates
+} from '../../utils/whatsappTemplates.js';
 import { WhatsAppConnectPanel, emitWhatsAppStatusChange } from './WhatsAppConnectModal.jsx';
+import WhatsAppTemplateSelect from './WhatsAppTemplateSelect.jsx';
 import './WhatsAppModal.css';
 
 function buildDefaultMessage(quotation) {
@@ -55,6 +64,9 @@ export default function WhatsAppSendModal({ open, quotation, onClose, onSent }) 
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [mobileNumber, setMobileNumber] = useState('');
   const [message, setMessage] = useState('');
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [sending, setSending] = useState(false);
   const [openingFallback, setOpeningFallback] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -71,23 +83,65 @@ export default function WhatsAppSendModal({ open, quotation, onClose, onSent }) 
 
   useEffect(() => {
     if (!open || !quotation) return;
+    let cancelled = false;
     setMobileNumber(quotation.customerSnapshot?.mobileNumber || '');
     setMessage(buildDefaultMessage(quotation));
     setCheckingStatus(true);
+    setLoadingTemplates(true);
+
+    masterOptionService
+      .listOptions(WA_TEMPLATE_CATEGORIES.QUOTATION)
+      .then((res) => {
+        if (cancelled) return;
+        const parsed = sortWhatsAppTemplates(
+          res?.grouped?.[WA_TEMPLATE_CATEGORIES.QUOTATION] || res?.items || []
+        );
+        setTemplates(parsed);
+        const def = pickDefaultWhatsAppTemplate(parsed);
+        setSelectedTemplateId(def?._id || '');
+        if (def) {
+          const vars = buildTemplateVariableMap(WA_TEMPLATE_CATEGORIES.QUOTATION, quotation);
+          const rendered = renderWhatsAppTemplate(def.body, vars);
+          if (rendered) setMessage(rendered);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTemplates([]);
+          setSelectedTemplateId('');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTemplates(false);
+      });
 
     whatsappService
       .getStatus()
       .then((data) => {
+        if (cancelled) return;
         setWaStatus(data);
         emitWhatsAppStatusChange(data);
       })
       .catch(() => {
-        setWaStatus({ status: 'DISCONNECTED', connected: false });
+        if (!cancelled) setWaStatus({ status: 'DISCONNECTED', connected: false });
       })
-      .finally(() => setCheckingStatus(false));
+      .finally(() => {
+        if (!cancelled) setCheckingStatus(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, quotation]);
 
   if (!open || !quotation) return null;
+
+  const handleTemplateSelect = (tpl) => {
+    setSelectedTemplateId(tpl._id);
+    const vars = buildTemplateVariableMap(WA_TEMPLATE_CATEGORIES.QUOTATION, quotation);
+    const rendered = renderWhatsAppTemplate(tpl.body, vars);
+    if (rendered) setMessage(rendered);
+  };
 
   const handleSendPdf = async () => {
     if (!mobileNumber.trim()) {
@@ -121,7 +175,10 @@ export default function WhatsAppSendModal({ open, quotation, onClose, onSent }) 
   const handleFallbackShare = async () => {
     setOpeningFallback(true);
     try {
-      const data = await quotationService.shareQuotationOnWhatsApp(quotation._id);
+      const data = await quotationService.shareQuotationOnWhatsApp(quotation._id, {
+        message: message.trim(),
+        mobileNumber: mobileNumber.trim()
+      });
       if (data.whatsappUrl) {
         window.open(data.whatsappUrl, '_blank', 'noopener,noreferrer');
       }
@@ -220,6 +277,14 @@ export default function WhatsAppSendModal({ open, quotation, onClose, onSent }) 
               />
             )}
 
+            <WhatsAppTemplateSelect
+              id="wa-quotation-template-offline"
+              templates={templates}
+              selectedId={selectedTemplateId}
+              loading={loadingTemplates}
+              onSelect={handleTemplateSelect}
+            />
+
             <div className="wa-modal-footer">
               <Button
                 type="button"
@@ -279,6 +344,15 @@ export default function WhatsAppSendModal({ open, quotation, onClose, onSent }) 
                 disabled={sending}
               />
             </div>
+
+            <WhatsAppTemplateSelect
+              id="wa-quotation-template"
+              templates={templates}
+              selectedId={selectedTemplateId}
+              loading={loadingTemplates}
+              disabled={sending}
+              onSelect={handleTemplateSelect}
+            />
 
             <div className="wa-form-group">
               <label htmlFor="wa-pdf-caption">WhatsApp Message Caption</label>

@@ -20,6 +20,7 @@ export const followUpSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    assignedToIds: [{ type: mongoose.Schema.Types.ObjectId }],
     scheduledAt: {
       type: Date,
       required: true,
@@ -39,4 +40,5 @@ export const followUpSchema = new mongoose.Schema(
 );
 
 followUpSchema.index({ assignedTo: 1, status: 1, scheduledAt: 1 });
+followUpSchema.index({ assignedToIds: 1, status: 1, scheduledAt: 1 });
 

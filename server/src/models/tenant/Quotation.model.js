@@ -108,7 +108,10 @@ export const quotationSchema = new mongoose.Schema(
       default: '30-35 Days from the date of Advance Payment with Purchase Order or Written Confirmation.'
     },
     termsAndConditions: { type: String, trim: true, default: '' },
+    closingNote: { type: String, trim: true, default: '' },
     signatoryName: { type: String, trim: true, default: '' },
+    signatoryPhone: { type: String, trim: true, default: '' },
+    signatoryEmail: { type: String, trim: true, default: '' },
     status: {
       type: String,
       enum: QUOTATION_STATUSES,

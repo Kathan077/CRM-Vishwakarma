@@ -7,6 +7,7 @@ import {
   Filter,
   Kanban,
   MapPin,
+  MessageCircle,
   Pencil,
   Phone,
   Plus,
@@ -43,6 +44,9 @@ import { contactService } from '../../services/contactService.js';
 import { labelService } from '../../services/labelService.js';
 import { leadService } from '../../services/leadService.js';
 import { userService } from '../../services/userService.js';
+import { formatAssigneesSummary } from '../../utils/formatters.js';
+import WhatsAppQuickMessageModal from '../../components/whatsapp/WhatsAppQuickMessageModal.jsx';
+import { WA_TEMPLATE_CATEGORIES } from '../../utils/whatsappTemplates.js';
 import './LeadListPage.css';
 
 export default function LeadListPage() {
@@ -76,6 +80,7 @@ export default function LeadListPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [whatsAppLead, setWhatsAppLead] = useState(null);
 
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [pickerContacts, setPickerContacts] = useState([]);
@@ -570,8 +575,13 @@ export default function LeadListPage() {
                             </td>
 
                             <td>
-                              {lead.assignedToUser ? (
-                                <span className="lead-exec-pill">{lead.assignedToUser.name}</span>
+                              {lead.assignedToUser || (lead.assignedToUsers && lead.assignedToUsers.length > 0) ? (
+                                <span
+                                  className="lead-exec-pill"
+                                  title={formatAssigneesSummary(lead, { full: true })}
+                                >
+                                  {formatAssigneesSummary(lead)}
+                                </span>
                               ) : (
                                 <span className="lead-empty-cell">Unassigned</span>
                               )}
@@ -579,6 +589,17 @@ export default function LeadListPage() {
 
                             <td className="leads-col-actions">
                               <div className="lead-row-actions">
+                                {lead.mobileNumber && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={MessageCircle}
+                                    onClick={() => setWhatsAppLead(lead)}
+                                    title="Send WhatsApp message"
+                                  >
+                                    WhatsApp
+                                  </Button>
+                                )}
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -748,6 +769,14 @@ export default function LeadListPage() {
           </div>
         </div>
       )}
+      <WhatsAppQuickMessageModal
+        open={Boolean(whatsAppLead)}
+        category={WA_TEMPLATE_CATEGORIES.LEAD}
+        record={whatsAppLead}
+        title="Send Lead WhatsApp Message"
+        defaultMobile={whatsAppLead?.mobileNumber || ''}
+        onClose={() => setWhatsAppLead(null)}
+      />
     </div>
   );
 }

@@ -483,21 +483,28 @@ export default function QuotationDocumentPreview({
                 {page2Terms.map((line, i) => renderFormattedTermParagraph(line, `p2-${i}`))}
 
                 <div className="qdoc-closing-copy">
-                  <p>
-                    We hope and trust that our offer is in line with your requirement and we now
-                    look forward to the pleasure of receiving your valuable order.
-                  </p>
-                  <p>
-                    Thanking you and assuring you of our best product quality and services at all
-                    times.
-                  </p>
+                  {String(
+                    quotation?.closingNote && String(quotation.closingNote).trim()
+                      ? quotation.closingNote
+                      : 'We hope and trust that our offer is in line with your requirement and we now look forward to the pleasure of receiving your valuable order.\nThanking you and assuring you of our best product quality and services at all times.'
+                  )
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, i) => (
+                      <p key={`close-${i}`}>{line}</p>
+                    ))}
                 </div>
 
                 <div className="qdoc-signatory-block">
                   <div className="qdoc-sign-company">For, {company.name || 'Company'}</div>
                   {quotation?.signatoryName && <div>{quotation.signatoryName}</div>}
-                  {company.phone && <div>Mob.: {company.phone}</div>}
-                  {company.email && <div>Email: {company.email}</div>}
+                  {(quotation?.signatoryPhone || company.phone) && (
+                    <div>Mob.: {quotation?.signatoryPhone || company.phone}</div>
+                  )}
+                  {(quotation?.signatoryEmail || company.email) && (
+                    <div>Email: {quotation?.signatoryEmail || company.email}</div>
+                  )}
                 </div>
               </div>
 

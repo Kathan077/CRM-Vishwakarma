@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 export const loginSchema = z.object({
   loginId: z.string().trim().min(2, 'Login ID is required'),
-  password: z.string().min(4, 'Password is required')
+  password: z.string().min(4, 'Password is required'),
+  clientMode: z.enum(['web', 'mobile-readonly']).optional().default('web')
 });
 
 export const refreshTokenSchema = z.object({

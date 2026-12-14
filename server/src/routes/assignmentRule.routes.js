@@ -19,11 +19,17 @@ router.get(
   requirePermission(MODULES.LEAD_ASSIGNMENT, ACTIONS.VIEW),
   assignmentRuleController.listRules
 );
+router.get('/match', assignmentRuleController.matchRule);
 router.post(
   '/',
   requirePermission(MODULES.LEAD_ASSIGNMENT, ACTIONS.ASSIGN),
   validateRequest(createAssignmentRuleSchema),
   assignmentRuleController.createRule
+);
+router.post(
+  '/:id/apply',
+  requirePermission(MODULES.LEAD_ASSIGNMENT, ACTIONS.ASSIGN),
+  assignmentRuleController.applyRule
 );
 router.put(
   '/:id',

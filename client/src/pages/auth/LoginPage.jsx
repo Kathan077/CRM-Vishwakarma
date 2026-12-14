@@ -58,20 +58,7 @@ export default function LoginPage() {
   const passwordInputRef = useRef(null);
 
   useEffect(() => {
-    const handlePickQuickAccount = (acc) => {
-    setLoginId(acc.loginId);
-    setFieldErrors((prev) => ({ ...prev, loginId: '' }));
-    setApiError('');
-    triggerTypingGlass('loginId');
-    passwordInputRef.current?.focus();
-  };
-
-  const handleRemoveQuickAccount = (e, accLoginId) => {
-    e.stopPropagation();
-    setQuickAccounts(tokenStorage.removeQuickAccount(accLoginId));
-  };
-
-  return () => {
+    return () => {
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
   }, []);

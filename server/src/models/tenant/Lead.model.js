@@ -13,6 +13,7 @@ export const leadSchema = new mongoose.Schema(
     city: { type: String, required: true, trim: true },
     state: { type: String, required: true, trim: true },
     source: { type: String, trim: true, default: 'Direct' },
+    industryType: { type: String, trim: true, default: '' },
     status: {
       type: String,
       enum: LEAD_STATUSES,
@@ -20,6 +21,8 @@ export const leadSchema = new mongoose.Schema(
     },
     enteredBy: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, default: null },
+    // Equal-access assignees populated by Geo rules (or [assignedTo] on specific manual assignment)
+    assignedToIds: [{ type: mongoose.Schema.Types.ObjectId }],
     assignmentMode: {
       type: String,
       enum: Object.values(ASSIGNMENT_MODES),
@@ -46,8 +49,10 @@ export const leadSchema = new mongoose.Schema(
 );
 
 leadSchema.index({ status: 1, assignedTo: 1 });
+leadSchema.index({ assignedToIds: 1, status: 1 });
 leadSchema.index({ state: 1, city: 1 });
 leadSchema.index({ labelIds: 1 });
 leadSchema.index({ mobileNumber: 1 });
 leadSchema.index({ customerId: 1 });
+leadSchema.index({ industryType: 1 });
 

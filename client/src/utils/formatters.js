@@ -50,3 +50,19 @@ export const getInitials = (name = '') => {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 };
 
+export const formatAssigneesSummary = (
+  record,
+  { fallback = 'Unassigned', full = false } = {}
+) => {
+  const users =
+    Array.isArray(record?.assignedToUsers) && record.assignedToUsers.length > 0
+      ? record.assignedToUsers
+      : record?.assignedToUser
+        ? [record.assignedToUser]
+        : [];
+  const names = users.map((u) => u?.name).filter(Boolean);
+  if (names.length === 0) return fallback;
+  if (full || names.length === 1) return names.join(', ');
+  return `${names[0]} +${names.length - 1}`;
+};
+

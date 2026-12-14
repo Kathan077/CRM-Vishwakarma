@@ -75,7 +75,10 @@ export const downloadQuotationPdf = asyncHandler(async (req, res) => {
 export const shareQuotationOnWhatsApp = asyncHandler(async (req, res) => {
   // Enforce ownership check for sales employees first
   await quotationService.getQuotationById(req.tenantModels, req.params.id, req.user);
-  const sharePayload = await buildQuotationWhatsAppShare(req.tenantModels, req.params.id);
+  const sharePayload = await buildQuotationWhatsAppShare(req.tenantModels, req.params.id, {
+    message: req.query?.message,
+    mobileNumber: req.query?.mobileNumber
+  });
   res.status(200).json(new ApiResponse(200, sharePayload, 'WhatsApp share link generated'));
 });
 

@@ -34,6 +34,11 @@ const ROUTE_TITLES = {
   [ROUTES.ORDERS]: 'Orders',
   [ROUTES.LABELS]: 'Custom Labels',
   [ROUTES.REPORTS]: 'Reports',
+  [ROUTES.MASTERS_SOURCES]: 'Sources & Industry Master',
+  [ROUTES.MASTERS_SPEC_PRESETS]: 'Tech Spec Presets Master',
+  [ROUTES.MASTERS_PAYMENT_TERMS]: 'Payment & Terms Master',
+  [ROUTES.MASTERS_BANK_CLOSING]: 'Bank & Closing Master',
+  [ROUTES.MASTERS_WHATSAPP]: 'WhatsApp Setup',
   [ROUTES.CHANGE_PASSWORD]: 'Change Password',
   [ROUTES.UNAUTHORIZED]: 'Access Restricted'
 };

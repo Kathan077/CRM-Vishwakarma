@@ -372,7 +372,11 @@ const buildQuotationMessageText = (quotation) => {
 /**
  * Prepares a manual WhatsApp Web/App share link and pre-filled quotation summary text.
  */
-export const buildQuotationWhatsAppShare = async (tenantModels, quotationId) => {
+export const buildQuotationWhatsAppShare = async (
+  tenantModels,
+  quotationId,
+  { message = '', mobileNumber = '' } = {}
+) => {
   const { Quotation } = tenantModels;
   const quotation = await Quotation.findById(quotationId);
   if (!quotation) {
@@ -382,8 +386,9 @@ export const buildQuotationWhatsAppShare = async (tenantModels, quotationId) => 
     throw new ApiError(400, 'Cannot share a rejected quotation on WhatsApp');
   }
 
-  const phone = normalizeIndianPhone(quotation.customerSnapshot?.mobileNumber || '');
-  const messageText = buildQuotationMessageText(quotation);
+  const targetMobile = String(mobileNumber || '').trim() || quotation.customerSnapshot?.mobileNumber || '';
+  const phone = normalizeIndianPhone(targetMobile);
+  const messageText = String(message || '').trim() || buildQuotationMessageText(quotation);
   const encodedText = encodeURIComponent(messageText);
   const whatsappUrl = phone
     ? `https://wa.me/${phone}?text=${encodedText}`
@@ -397,7 +402,7 @@ export const buildQuotationWhatsAppShare = async (tenantModels, quotationId) => 
 
   return {
     quotationNumber: quotation.quotationNumber,
-    mobileNumber: quotation.customerSnapshot?.mobileNumber || '',
+    mobileNumber: targetMobile,
     messageText,
     whatsappUrl
   };

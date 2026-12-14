@@ -41,6 +41,7 @@
   position: relative;
   z-index: 1;
   margin-left: 96px;
+  margin-right: 12px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -55,19 +56,20 @@
   position: relative;
   z-index: 1;
   flex: 1;
-  padding: 20px 24px 28px;
-  max-width: 1420px;
+  padding: 14px 0 24px;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
 }
 
 @media (max-width: 960px) {
+  .crm-app-shell .crm-main-wrapper,
   .crm-app-shell.sidebar-is-open .crm-main-wrapper {
-    margin-left: 0;
+    margin-left: 10px;
+    margin-right: 10px;
   }
 
   .crm-main-content {
-    padding: 16px;
+    padding: 12px 0 20px;
   }
 }
 
@@ -88,6 +90,7 @@
   .crm-app-shell .crm-main-wrapper,
   .crm-app-shell.sidebar-is-open .crm-main-wrapper {
     margin-left: 0 !important;
+    margin-right: 0 !important;
     min-height: auto !important;
   }
 

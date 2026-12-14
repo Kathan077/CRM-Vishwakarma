@@ -5,6 +5,7 @@ import { subSectionInputSchema } from './product.validator.js';
 const quotationItemInputSchema = z.object({
   productId: z.string().nullable().optional(),
   productName: z.string().trim().min(1, 'Product name is required'),
+  sku: z.string().trim().optional().default(''),
   hsnCode: z.string().trim().optional().default(''),
   description: z.string().trim().optional().default(''),
   subSections: z.array(subSectionInputSchema).optional().default([]),
@@ -12,7 +13,8 @@ const quotationItemInputSchema = z.object({
   unit: z.string().trim().optional().default('Pcs'),
   unitPrice: z.coerce.number().min(0, 'Unit price cannot be negative'),
   discountPercent: z.coerce.number().min(0).max(100).optional().default(0),
-  gstRate: z.coerce.number().min(0).max(100).optional().default(18)
+  gstRate: z.coerce.number().min(0).max(100).optional().default(18),
+  saveToCatalog: z.boolean().optional().default(true)
 });
 
 const customerSnapshotOverrideSchema = z
@@ -25,6 +27,19 @@ const customerSnapshotOverrideSchema = z
     city: z.string().trim().optional(),
     state: z.string().trim().optional(),
     gstNumber: z.string().trim().optional()
+  })
+  .optional();
+
+const bankDetailsOverrideSchema = z
+  .object({
+    accountName: z.string().trim().optional(),
+    accountType: z.string().trim().optional(),
+    bankName: z.string().trim().optional(),
+    branch: z.string().trim().optional(),
+    accountNumber: z.string().trim().optional(),
+    ifscCode: z.string().trim().toUpperCase().optional(),
+    swiftCode: z.string().trim().toUpperCase().optional(),
+    branchAddress: z.string().trim().optional()
   })
   .optional();
 
@@ -46,7 +61,11 @@ export const createQuotationSchema = z
     paymentTerms: z.string().trim().optional(),
     deliveryTime: z.string().trim().optional(),
     termsAndConditions: z.string().trim().optional(),
+    closingNote: z.string().trim().optional(),
     signatoryName: z.string().trim().optional(),
+    signatoryPhone: z.string().trim().optional(),
+    signatoryEmail: z.string().trim().optional(),
+    bankDetails: bankDetailsOverrideSchema,
     logoDisplay: z.enum(['logo', 'both', 'text']).optional(),
     logoPath: z.string().trim().optional(),
     headerImagePath: z.string().trim().optional(),
@@ -72,7 +91,11 @@ export const updateQuotationSchema = z.object({
   paymentTerms: z.string().trim().optional(),
   deliveryTime: z.string().trim().optional(),
   termsAndConditions: z.string().trim().optional(),
+  closingNote: z.string().trim().optional(),
   signatoryName: z.string().trim().optional(),
+  signatoryPhone: z.string().trim().optional(),
+  signatoryEmail: z.string().trim().optional(),
+  bankDetails: bankDetailsOverrideSchema,
   logoDisplay: z.enum(['logo', 'both', 'text']).optional(),
   logoPath: z.string().trim().optional(),
   headerImagePath: z.string().trim().optional(),

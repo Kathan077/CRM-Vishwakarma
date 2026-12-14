@@ -28,6 +28,12 @@ router.post(
   validateRequest(createSpecPresetSchema),
   productController.createSpecPreset
 );
+router.put(
+  '/spec-presets/:presetId',
+  requirePermission(MODULES.PRODUCTS, ACTIONS.EDIT),
+  validateRequest(createSpecPresetSchema),
+  productController.updateSpecPreset
+);
 router.delete(
   '/spec-presets/:presetId',
   requirePermission(MODULES.PRODUCTS, ACTIONS.DELETE),

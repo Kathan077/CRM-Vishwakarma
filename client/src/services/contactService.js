@@ -22,6 +22,11 @@ export const contactService = {
     return res.data.data;
   },
 
+  async checkDuplicates(payload) {
+    const res = await apiClient.post('/contacts/check-duplicate', payload);
+    return res.data.data;
+  },
+
   async exportCsv(params = {}) {
     const res = await apiClient.get('/contacts/export', { params, responseType: 'blob' });
     const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8' });

@@ -4,10 +4,12 @@ import {
   ArrowRight,
   BookUser,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   FileText,
   Mail,
   MapPin,
+  MessageCircle,
   MessageSquarePlus,
   Pencil,
   Phone,
@@ -25,7 +27,7 @@ import Loader from '../../components/common/Loader.jsx';
 import LeadStatusBadge from '../../components/leads/LeadStatusBadge.jsx';
 import PageHeader from '../../components/layout/PageHeader.jsx';
 import PermissionGate from '../../components/layout/PermissionGate.jsx';
-import { LEAD_STATUSES, LEAD_STATUS_COLORS } from '../../config/constants.js';
+import { LEAD_STATUSES } from '../../config/constants.js';
 import { MODULES } from '../../config/permissions.js';
 import { ROUTES } from '../../config/routes.js';
 import { usePageScope } from '../../hooks/usePageScope.js';
@@ -33,7 +35,9 @@ import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
 import { leadService } from '../../services/leadService.js';
 import { userService } from '../../services/userService.js';
-import { formatDate, formatDateTime } from '../../utils/formatters.js';
+import { formatAssigneesSummary, formatDate, formatDateTime } from '../../utils/formatters.js';
+import WhatsAppQuickMessageModal from '../../components/whatsapp/WhatsAppQuickMessageModal.jsx';
+import { WA_TEMPLATE_CATEGORIES } from '../../utils/whatsappTemplates.js';
 import './LeadDetailPage.css';
 
 export default function LeadDetailPage() {
@@ -50,11 +54,6 @@ export default function LeadDetailPage() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [selectedStage, setSelectedStage] = useState('');
-  const [stageRemark, setStageRemark] = useState('');
-  const [lostReason, setLostReason] = useState('');
-  const [updatingStage, setUpdatingStage] = useState(false);
-
   const [selectedAssignee, setSelectedAssignee] = useState('');
   const [assignRemark, setAssignRemark] = useState('');
   const [assigning, setAssigning] = useState(false);
@@ -63,6 +62,7 @@ export default function LeadDetailPage() {
   const [addingRemark, setAddingRemark] = useState(false);
 
   const [converting, setConverting] = useState(false);
+  const [whatsAppOpen, setWhatsAppOpen] = useState(false);
 
   const fetchLeadDetails = useCallback(async () => {
     if (isAllCompaniesMode || !activeCompany?._id) {
@@ -80,8 +80,6 @@ export default function LeadDetailPage() {
       ]);
       setLead(data);
       setEmployees(empList);
-      setSelectedStage(data.status || 'New Enquiry');
-      setLostReason(data.lostReason || '');
       setSelectedAssignee(data.assignedTo ? String(data.assignedTo) : '');
     } catch (err) {
       toast.error(err.message || 'Unable to load lead details.');
@@ -94,31 +92,6 @@ export default function LeadDetailPage() {
   useEffect(() => {
     fetchLeadDetails();
   }, [fetchLeadDetails]);
-
-  const handleStageUpdate = async (e) => {
-    e.preventDefault();
-    if (!selectedStage || !canEdit) return;
-    if (selectedStage !== lead?.status && !stageRemark.trim()) {
-      toast.error('Please enter a note about what was discussed before changing stage.');
-      return;
-    }
-    setUpdatingStage(true);
-    try {
-      const updated = await leadService.updateLeadStatus(id, {
-        status: selectedStage,
-        remark: stageRemark.trim(),
-        lostReason: selectedStage === 'Lost' ? lostReason.trim() : ''
-      });
-      setLead(updated);
-      setStageRemark('');
-      notifySaved(updated);
-      toast.success(`Stage moved to "${selectedStage}".`);
-    } catch (err) {
-      toast.error(err.message || 'Unable to update stage.');
-    } finally {
-      setUpdatingStage(false);
-    }
-  };
 
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
@@ -179,16 +152,6 @@ export default function LeadDetailPage() {
     }
   };
 
-  const stageOptions = useMemo(
-    () =>
-      LEAD_STATUSES.map((st) => ({
-        value: st,
-        label: st,
-        dotColor: LEAD_STATUS_COLORS[st]
-      })),
-    []
-  );
-
   const employeeOptions = useMemo(
     () => [
       { value: '', label: 'Select Executive...' },
@@ -196,6 +159,15 @@ export default function LeadDetailPage() {
     ],
     [employees]
   );
+
+  const sortedFollowUps = useMemo(() => {
+    const list = Array.isArray(lead?.followUps) ? [...lead.followUps] : [];
+    return list.sort((a, b) => {
+      if (a.status === 'PENDING' && b.status !== 'PENDING') return -1;
+      if (a.status !== 'PENDING' && b.status === 'PENDING') return 1;
+      return new Date(b.scheduledAt) - new Date(a.scheduledAt);
+    });
+  }, [lead?.followUps]);
 
   if (isAllCompaniesMode) {
     return (
@@ -220,6 +192,15 @@ export default function LeadDetailPage() {
         subtitle={`Enquiry lifecycle inside ${activeCompany?.name || 'your company'}`}
         actions={
           <div className="lead-detail-header-actions">
+            {lead.mobileNumber && (
+              <Button
+                variant="secondary"
+                icon={MessageCircle}
+                onClick={() => setWhatsAppOpen(true)}
+              >
+                WhatsApp
+              </Button>
+            )}
             <PermissionGate module={MODULES.QUOTATIONS} action="add">
               <Button
                 variant="secondary"
@@ -288,13 +269,18 @@ export default function LeadDetailPage() {
               </button>
             )}
             <span className="lead-detail-source-chip">Source: {lead.source || 'Direct'}</span>
+            {(lead.industryType || lead.contactId?.industryType) && (
+              <span className="lead-detail-source-chip">
+                Industry: {lead.industryType || lead.contactId?.industryType}
+              </span>
+            )}
           </div>
 
           <div className="lead-hero-owner">
             <UserCheck size={15} />
             <span>
               Entered By: <strong>{lead.enteredByUser?.name || lead.createdByUser?.name || 'System'}</strong> ·
-              Executive: <strong>{lead.assignedToUser?.name || 'Unassigned'}</strong>
+              Executive: <strong>{formatAssigneesSummary(lead, { full: true })}</strong>
             </span>
           </div>
         </div>
@@ -351,25 +337,26 @@ export default function LeadDetailPage() {
           </div>
         )}
 
-        {/* Visual 9-Stage Progress Track */}
-        <div className="lead-stage-track" aria-label="9-stage pipeline progress">
+        {/* Visual 9-Stage Progress Track (Read-Only — Managed via Follow-ups) */}
+        <div
+          className="lead-stage-track"
+          aria-label="9-stage pipeline progress (managed via Follow-ups)"
+        >
           {LEAD_STATUSES.map((stageName, idx) => {
             const isCurrent = stageName === lead.status;
             const isPassed =
               lead.status !== 'Lost' && stageName !== 'Lost' && activeStageIndex > idx;
             return (
-              <button
+              <div
                 key={stageName}
-                type="button"
-                disabled={!canEdit}
-                onClick={() => canEdit && setSelectedStage(stageName)}
-                className={`lead-stage-step ${isCurrent ? 'is-current' : ''} ${
+                className={`lead-stage-step is-readonly ${isCurrent ? 'is-current' : ''} ${
                   isPassed ? 'is-passed' : ''
-                } ${stageName === selectedStage ? 'is-staged' : ''}`}
+                }`}
+                title="Lead pipeline stages are updated from Follow-ups"
               >
                 <span className="lead-stage-step-num">{idx + 1}</span>
                 <span>{stageName}</span>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -378,47 +365,58 @@ export default function LeadDetailPage() {
       {/* Two Column Action + Activity Grid */}
       <div className="lead-detail-grid">
         <div className="lead-detail-controls-col">
-          {/* Stage Transition Panel */}
-          {canEdit && (
-            <form className="lead-action-card" onSubmit={handleStageUpdate}>
-              <h3>Move Pipeline Stage</h3>
-              <p>Transition this lead through the 9-stage sales pipeline with discussion notes.</p>
+          {/* Centralized Follow-ups & Pipeline Stage Redirect Card */}
+          <section className="lead-action-card">
+            <div className="lead-followup-card-head">
+              <h3>Follow-ups &amp; Pipeline Control</h3>
+              <LeadStatusBadge status={lead.status} />
+            </div>
+            <p>
+              All pipeline stage updates and discussion outcomes are handled directly in
+              Follow-ups.
+            </p>
 
-              <GlassSelect
-                value={selectedStage}
-                onChange={setSelectedStage}
-                options={stageOptions}
-                fullWidth
-                ariaLabel="Select pipeline stage"
-              />
+            {sortedFollowUps.length > 0 ? (
+              <div className="lead-followup-mini-list">
+                {sortedFollowUps.slice(0, 3).map((fu) => (
+                  <button
+                    key={fu._id}
+                    type="button"
+                    className={`lead-followup-mini-row ${
+                      fu.status === 'PENDING' ? 'is-pending' : ''
+                    }`}
+                    onClick={() =>
+                      navigate(`/follow-ups?leadId=${id}&editId=${fu._id}`)
+                    }
+                  >
+                    <div className="lead-followup-mini-top">
+                      <span
+                        className={`lead-followup-mini-status ${
+                          fu.status === 'PENDING' ? 'is-pending' : 'is-done'
+                        }`}
+                      >
+                        {fu.status}
+                      </span>
+                      <span>{formatDateTime(fu.scheduledAt)}</span>
+                    </div>
+                    <strong className="lead-followup-mini-note">{fu.reminderNote}</strong>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="lead-followup-empty-note">
+                No follow-ups scheduled for this lead yet.
+              </div>
+            )}
 
-              {selectedStage === 'Lost' && (
-                <input
-                  type="text"
-                  className="lead-action-input"
-                  value={lostReason}
-                  onChange={(e) => setLostReason(e.target.value)}
-                  placeholder="Lost reason (e.g. Price / Competitor / No stock)"
-                />
-              )}
-
-              <input
-                type="text"
-                className="lead-action-input"
-                value={stageRemark}
-                onChange={(e) => setStageRemark(e.target.value)}
-                placeholder="What was discussed? (Required when changing stage)..."
-              />
-
-              <Button
-                type="submit"
-                loading={updatingStage}
-                disabled={selectedStage === lead.status && !stageRemark.trim()}
-              >
-                Update Stage
-              </Button>
-            </form>
-          )}
+            <Button
+              type="button"
+              icon={CalendarClock}
+              onClick={() => navigate(`/follow-ups?leadId=${id}`)}
+            >
+              Open in Follow-ups
+            </Button>
+          </section>
 
           {/* Manual Reassign Panel */}
           {canAssign && (
@@ -504,6 +502,14 @@ export default function LeadDetailPage() {
           </div>
         </section>
       </div>
+      <WhatsAppQuickMessageModal
+        open={whatsAppOpen}
+        category={WA_TEMPLATE_CATEGORIES.LEAD}
+        record={lead}
+        title={`WhatsApp — ${lead.customerOrCompanyName || lead.leadNumber}`}
+        defaultMobile={lead.mobileNumber || ''}
+        onClose={() => setWhatsAppOpen(false)}
+      />
     </div>
   );
 }

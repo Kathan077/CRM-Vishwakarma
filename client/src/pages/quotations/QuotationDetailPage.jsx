@@ -144,7 +144,7 @@ export default function QuotationDetailPage() {
       const updatedComp = await companyService.uploadLogo(activeCompany._id, file);
       const updatedQuote = await quotationService.updateQuotation(id, {
         logoPath: updatedComp.logoPath || '',
-        logoDisplay: quotation?.companySnapshot?.logoDisplay === 'text' ? 'logo' : quotation?.companySnapshot?.logoDisplay || 'logo'
+        logoDisplay: 'logo'
       });
       setQuotation(updatedQuote);
       notifySaved();
@@ -360,9 +360,7 @@ export default function QuotationDetailPage() {
 
             <div className="qdetail-logo-switch" title="Header Logo Display">
               {[
-                { key: 'logo', label: 'Logo' },
-                { key: 'both', label: 'Logo + Name' },
-                { key: 'text', label: 'Name' }
+                { key: 'logo', label: 'Logo' }
               ].map((opt) => (
                 <button
                   key={opt.key}

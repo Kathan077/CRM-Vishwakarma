@@ -306,7 +306,20 @@
   color: #334155;
 }
 
+.wa-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wa-tpl-hint {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
 .wa-input,
+.wa-select,
 .wa-textarea {
   width: 100%;
   box-sizing: border-box;

@@ -172,6 +172,32 @@ export const createSpecPreset = async (tenantModels, payload, actor) => {
   });
 };
 
+export const updateSpecPreset = async (tenantModels, presetId, payload) => {
+  const { TechSpecPreset } = tenantModels;
+  const title = String(payload.title || '').trim();
+  const category = String(payload.category || 'GENERAL').trim().toUpperCase();
+
+  const updated = await TechSpecPreset.findByIdAndUpdate(
+    presetId,
+    {
+      $set: {
+        title,
+        category,
+        hsnCode: payload.hsnCode || '',
+        subSections: payload.subSections || [],
+        description: payload.description || '',
+        isActive: true
+      }
+    },
+    { new: true, runValidators: true }
+  );
+
+  if (!updated) {
+    throw new ApiError(404, 'Specification preset not found');
+  }
+  return updated;
+};
+
 export const deleteSpecPreset = async (tenantModels, presetId) => {
   const { TechSpecPreset } = tenantModels;
   const deleted = await TechSpecPreset.findByIdAndDelete(presetId);

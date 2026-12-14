@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Briefcase,
   Building2,
@@ -14,6 +15,7 @@ import {
   MapPin,
   Phone,
   Plus,
+  Route as RouteIcon,
   Save,
   Trash2,
   User,
@@ -47,6 +49,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { usePageScope } from '../../hooks/usePageScope.js';
 import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
+import { assignmentRuleService } from '../../services/assignmentRuleService.js';
 import { contactService } from '../../services/contactService.js';
 import { labelService } from '../../services/labelService.js';
 import { userService } from '../../services/userService.js';
@@ -110,6 +113,10 @@ export default function ContactFormPage() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [phoneDupWarnings, setPhoneDupWarnings] = useState({});
+  const [nameDupWarnings, setNameDupWarnings] = useState({
+    companyName: '',
+    contactPerson: ''
+  });
   const [labels, setLabels] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [sourceOptions, setSourceOptions] = useState([]);
@@ -120,6 +127,14 @@ export default function ContactFormPage() {
   const [addingIndustry, setAddingIndustry] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [geoMatch, setGeoMatch] = useState(null);
+  const initialWasAutoRef = useRef(false);
+  const assigneeDirtyRef = useRef(false);
+  const editedDupFieldsRef = useRef({
+    companyName: false,
+    contactPerson: false,
+    phones: {}
+  });
 
   useEffect(() => {
     if (isAllCompaniesMode || !activeCompany?._id) {
@@ -130,6 +145,9 @@ export default function ContactFormPage() {
     let active = true;
     const loadAll = async () => {
       setLoading(true);
+      editedDupFieldsRef.current = { companyName: false, contactPerson: false, phones: {} };
+      setPhoneDupWarnings({});
+      setNameDupWarnings({ companyName: '', contactPerson: '' });
       try {
         const [labelList, employeeList, masterOpts, contactData] = await Promise.all([
           labelService.listLabels({ includeInactive: false }).catch(() => []),
@@ -180,6 +198,9 @@ export default function ContactFormPage() {
               ? contactData.sourceDetails
               : [contactData.source || 'Direct'];
 
+          initialWasAutoRef.current = contactData.assignmentMode === 'AUTO';
+          assigneeDirtyRef.current = false;
+
           setForm({
             contactNumber: contactData.contactNumber || '',
             creationDate: contactData.creationDate
@@ -208,7 +229,12 @@ export default function ContactFormPage() {
             country: contactData.country || 'India',
             industryType: contactData.industryType || '',
             gstNumber: contactData.gstNumber || '',
-            assignedTo: contactData.assignedTo ? String(contactData.assignedTo) : '',
+            assignedTo:
+              contactData.assignmentMode === 'AUTO'
+                ? ''
+                : contactData.assignedTo
+                  ? String(contactData.assignedTo)
+                  : '',
             labelIds: Array.isArray(contactData.labelIds)
               ? contactData.labelIds.map((l) => String(l._id || l))
               : [],
@@ -250,6 +276,12 @@ export default function ContactFormPage() {
 
   const handleField = (field) => (event) => {
     const val = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
+    if (field === 'assignedTo') {
+      assigneeDirtyRef.current = true;
+    }
+    if (field === 'companyName' || field === 'contactPerson') {
+      editedDupFieldsRef.current[field] = true;
+    }
     setForm((prev) => {
       const next = {
         ...prev,
@@ -344,7 +376,92 @@ export default function ContactFormPage() {
     }
   };
 
-  // Live DB duplicate phone check on blur
+  // Live DB duplicate check for Company Name / Contact Person Name (soft warning — allows proceed)
+  const verifyNameUnique = async (fieldKey, value) => {
+    const clean = String(value || '').trim().replace(/\s+/g, ' ');
+    if (clean.length < 2) {
+      setNameDupWarnings((prev) => (prev[fieldKey] ? { ...prev, [fieldKey]: '' } : prev));
+      return;
+    }
+
+    try {
+      const res = await contactService.checkDuplicates({
+        [fieldKey]: clean,
+        excludeContactId: isEditMode ? id : null
+      });
+      const isCompany = fieldKey === 'companyName';
+      const isDup = isCompany ? res?.companyNameDuplicate : res?.contactPersonDuplicate;
+      const msg = isCompany ? res?.companyNameMessage : res?.contactPersonMessage;
+
+      setNameDupWarnings((prev) => ({
+        ...prev,
+        [fieldKey]: isDup ? msg : ''
+      }));
+    } catch {
+      // Ignore transient network glitches; soft warning only
+    }
+  };
+
+  // Debounced live duplicate checks while typing companyName or contactPerson
+  useEffect(() => {
+    if (!editedDupFieldsRef.current.companyName) return undefined;
+    const clean = String(form.companyName || '').trim().replace(/\s+/g, ' ');
+    if (clean.length < 2) {
+      setNameDupWarnings((prev) => (prev.companyName ? { ...prev, companyName: '' } : prev));
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      verifyNameUnique('companyName', clean);
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.companyName, id, isEditMode]);
+
+  useEffect(() => {
+    if (!editedDupFieldsRef.current.contactPerson) return undefined;
+    const clean = String(form.contactPerson || '').trim().replace(/\s+/g, ' ');
+    if (clean.length < 2) {
+      setNameDupWarnings((prev) => (prev.contactPerson ? { ...prev, contactPerson: '' } : prev));
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      verifyNameUnique('contactPerson', clean);
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.contactPerson, id, isEditMode]);
+
+  // Debounced live duplicate phone verification while typing user-edited numbers
+  useEffect(() => {
+    const editedPhones = editedDupFieldsRef.current.phones || {};
+    const hasEditedPhone = Object.values(editedPhones).some(Boolean);
+    if (!hasEditedPhone) return undefined;
+
+    const timer = setTimeout(() => {
+      form.mobileNumbers.forEach((row, idx) => {
+        const warnKey = `primary-${idx}`;
+        if (!editedPhones[warnKey]) return;
+        const digits = String(row.number || '').replace(/\D/g, '');
+        if (digits.length >= 6) {
+          verifyPhoneUnique(warnKey, row.countryCode, row.number);
+        }
+      });
+      form.additionalContacts.forEach((person, pIdx) => {
+        (person.mobileNumbers || []).forEach((row, mIdx) => {
+          const warnKey = `add-${pIdx}-${mIdx}`;
+          if (!editedPhones[warnKey]) return;
+          const digits = String(row.number || '').replace(/\D/g, '');
+          if (digits.length >= 6) {
+            verifyPhoneUnique(warnKey, row.countryCode, row.number);
+          }
+        });
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.mobileNumbers, form.additionalContacts, id, isEditMode]);
+
+  // Live DB duplicate phone check on blur (hard block on save)
   const verifyPhoneUnique = async (warnKey, countryCode, number) => {
     const digits = String(number || '').replace(/\D/g, '');
     if (digits.length < 6) {
@@ -379,11 +496,19 @@ export default function ContactFormPage() {
 
   // Primary Person Mobile Numbers handlers
   const handlePrimaryPhoneChange = (idx, key, value) => {
+    const warnKey = `primary-${idx}`;
+    editedDupFieldsRef.current.phones[warnKey] = true;
     setForm((prev) => {
       const next = prev.mobileNumbers.map((item, i) =>
         i === idx ? { ...item, [key]: value } : item
       );
       return { ...prev, mobileNumbers: next };
+    });
+    setPhoneDupWarnings((prev) => {
+      if (!prev[warnKey]) return prev;
+      const copy = { ...prev };
+      delete copy[warnKey];
+      return copy;
     });
     if (errors.mobileNumber) setErrors((prev) => ({ ...prev, mobileNumber: '' }));
   };
@@ -401,6 +526,13 @@ export default function ContactFormPage() {
       ...prev,
       mobileNumbers: prev.mobileNumbers.filter((_, i) => i !== idx)
     }));
+    setPhoneDupWarnings((prev) => {
+      const copy = {};
+      Object.entries(prev).forEach(([k, v]) => {
+        if (!k.startsWith('primary-')) copy[k] = v;
+      });
+      return copy;
+    });
   };
 
   // Additional Contact Persons handlers
@@ -416,6 +548,13 @@ export default function ContactFormPage() {
       ...prev,
       additionalContacts: prev.additionalContacts.filter((_, i) => i !== pIdx)
     }));
+    setPhoneDupWarnings((prev) => {
+      const copy = {};
+      Object.entries(prev).forEach(([k, v]) => {
+        if (!k.startsWith('add-')) copy[k] = v;
+      });
+      return copy;
+    });
   };
 
   const updateAdditionalPersonField = (pIdx, key, value) => {
@@ -428,6 +567,8 @@ export default function ContactFormPage() {
   };
 
   const updateAdditionalPhone = (pIdx, mIdx, key, value) => {
+    const warnKey = `add-${pIdx}-${mIdx}`;
+    editedDupFieldsRef.current.phones[warnKey] = true;
     setForm((prev) => ({
       ...prev,
       additionalContacts: prev.additionalContacts.map((p, i) =>
@@ -441,6 +582,12 @@ export default function ContactFormPage() {
           : p
       )
     }));
+    setPhoneDupWarnings((prev) => {
+      if (!prev[warnKey]) return prev;
+      const copy = { ...prev };
+      delete copy[warnKey];
+      return copy;
+    });
   };
 
   const addAdditionalPhone = (pIdx) => {
@@ -461,6 +608,13 @@ export default function ContactFormPage() {
           : p
       )
     }));
+    setPhoneDupWarnings((prev) => {
+      const copy = {};
+      Object.entries(prev).forEach(([k, v]) => {
+        if (!k.startsWith(`add-${pIdx}-`)) copy[k] = v;
+      });
+      return copy;
+    });
   };
 
   const validate = () => {
@@ -552,7 +706,9 @@ export default function ContactFormPage() {
       };
 
       if (canAssign) {
-        payload.assignedTo = form.assignedTo || null;
+        if (!isEditMode || !initialWasAutoRef.current || form.assignedTo || assigneeDirtyRef.current) {
+          payload.assignedTo = form.assignedTo || null;
+        }
       }
 
       if (isEditMode) {
@@ -572,7 +728,11 @@ export default function ContactFormPage() {
         navigate(`/contacts/${created._id}`);
       }
     } catch (err) {
-      toast.error(err.message || 'Unable to save contact.');
+      const msg = err.message || 'Unable to save contact.';
+      if (err?.status === 409 || /mobile number/i.test(msg)) {
+        setErrors((prev) => ({ ...prev, mobileNumber: msg }));
+      }
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -631,6 +791,47 @@ export default function ContactFormPage() {
     const match = employeeOptions.find((e) => e.value === String(form.enteredBy));
     return match?.label || actor?.name || 'Current User';
   }, [employeeOptions, form.enteredBy, actor?.name]);
+
+  useEffect(() => {
+    if (isAllCompaniesMode || !activeCompany?._id || !form.state.trim()) {
+      setGeoMatch(null);
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      assignmentRuleService
+        .matchRule({ state: form.state, city: form.city })
+        .then((res) => {
+          if (active) setGeoMatch(res?.matched ? res : null);
+        })
+        .catch(() => {
+          if (active) setGeoMatch(null);
+        });
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [isAllCompaniesMode, activeCompany?._id, form.state, form.city]);
+
+  const geoMatchedNamesLabel = useMemo(() => {
+    if (!geoMatch?.matched) return '';
+    if (Array.isArray(geoMatch.assignedToNames) && geoMatch.assignedToNames.length > 0) {
+      return geoMatch.assignedToNames.join(', ');
+    }
+    return geoMatch.assignedToName || '';
+  }, [geoMatch]);
+
+  const assignedToName = useMemo(() => {
+    if (form.assignedTo) {
+      const match = employeeOptions.find((e) => e.value === String(form.assignedTo));
+      return match?.label || 'Assigned';
+    }
+    if (geoMatchedNamesLabel) {
+      return `${geoMatchedNamesLabel} (Geo Auto)`;
+    }
+    return actor?.role === ROLES.SALES_EMPLOYEE ? actor?.name || 'Me' : 'Auto / Unassigned';
+  }, [form.assignedTo, employeeOptions, geoMatchedNamesLabel, actor?.role, actor?.name]);
 
   if (isAllCompaniesMode) {
     return (
@@ -807,30 +1008,90 @@ export default function ContactFormPage() {
           <VerticalFormSection
             step="02"
             title="Company & Contact Persons"
-            description="Duplicate mobile numbers are automatically blocked to prevent double entries."
+            description="Duplicate mobile numbers are strictly blocked. Duplicate names show a warning so you can rename or continue saving."
           >
-            <FormInput
-              name="companyName"
-              label="Company Name"
-              icon={Building2}
-              value={form.companyName}
-              onChange={handleField('companyName')}
-              placeholder="e.g. Patel Extrusions Pvt. Ltd."
-              required
-              error={errors.companyName}
-            />
+            {(Object.keys(phoneDupWarnings).length > 0 ||
+              nameDupWarnings.companyName ||
+              nameDupWarnings.contactPerson) && (
+              <div
+                className={`contact-dup-summary-banner ${
+                  Object.keys(phoneDupWarnings).length > 0 ? 'is-blocking' : 'is-soft'
+                }`}
+              >
+                {Object.keys(phoneDupWarnings).length > 0 ? (
+                  <AlertCircle size={17} />
+                ) : (
+                  <AlertTriangle size={17} />
+                )}
+                <div>
+                  <strong>
+                    {Object.keys(phoneDupWarnings).length > 0 &&
+                    (nameDupWarnings.companyName || nameDupWarnings.contactPerson)
+                      ? 'Existing Name & Mobile Number Detected'
+                      : Object.keys(phoneDupWarnings).length > 0
+                        ? 'Duplicate Mobile Number Blocked'
+                        : 'Existing Name Found in Contacts'}
+                  </strong>
+                  <p>
+                    {Object.keys(phoneDupWarnings).length > 0 &&
+                    (nameDupWarnings.companyName || nameDupWarnings.contactPerson)
+                      ? 'This name and mobile number are already saved. Please change the mobile number to save; you can also rename the company/contact (e.g. Company 2) or keep the name.'
+                      : Object.keys(phoneDupWarnings).length > 0
+                        ? 'This mobile number is already saved under an existing contact. Enter a different mobile number to continue.'
+                        : 'You can rename this entry (e.g. adding "2") to avoid confusion, or leave it as-is and continue saving.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="contact-field-dup-wrap">
+              <FormInput
+                name="companyName"
+                label="Company Name"
+                icon={Building2}
+                value={form.companyName}
+                onChange={handleField('companyName')}
+                onBlur={(e) => {
+                  if (editedDupFieldsRef.current.companyName) {
+                    verifyNameUnique('companyName', e.target.value);
+                  }
+                }}
+                placeholder="e.g. Patel Extrusions Pvt. Ltd."
+                required
+                error={errors.companyName}
+              />
+              {nameDupWarnings.companyName && (
+                <p className="contact-soft-dup-warn">
+                  <AlertTriangle size={14} />
+                  <span>{nameDupWarnings.companyName}</span>
+                </p>
+              )}
+            </div>
 
             <div className="contact-two-col">
-              <FormInput
-                name="contactPerson"
-                label="Contact Person"
-                icon={User}
-                value={form.contactPerson}
-                onChange={handleField('contactPerson')}
-                placeholder="e.g. Bharatbhai Patel"
-                required
-                error={errors.contactPerson}
-              />
+              <div className="contact-field-dup-wrap">
+                <FormInput
+                  name="contactPerson"
+                  label="Contact Person"
+                  icon={User}
+                  value={form.contactPerson}
+                  onChange={handleField('contactPerson')}
+                  onBlur={(e) => {
+                    if (editedDupFieldsRef.current.contactPerson) {
+                      verifyNameUnique('contactPerson', e.target.value);
+                    }
+                  }}
+                  placeholder="e.g. Bharatbhai Patel"
+                  required
+                  error={errors.contactPerson}
+                />
+                {nameDupWarnings.contactPerson && (
+                  <p className="contact-soft-dup-warn">
+                    <AlertTriangle size={14} />
+                    <span>{nameDupWarnings.contactPerson}</span>
+                  </p>
+                )}
+              </div>
 
               <FormInput
                 name="designation"
@@ -886,9 +1147,11 @@ export default function ContactFormPage() {
                           onChange={(e) =>
                             handlePrimaryPhoneChange(idx, 'number', e.target.value)
                           }
-                          onBlur={(e) =>
-                            verifyPhoneUnique(warnKey, phoneRow.countryCode, e.target.value)
-                          }
+                          onBlur={(e) => {
+                            if (editedDupFieldsRef.current.phones[warnKey]) {
+                              verifyPhoneUnique(warnKey, phoneRow.countryCode, e.target.value);
+                            }
+                          }}
                           placeholder="e.g. 9825011223"
                           className="contact-phone-input"
                         />
@@ -1026,9 +1289,11 @@ export default function ContactFormPage() {
                                 onChange={(e) =>
                                   updateAdditionalPhone(pIdx, mIdx, 'number', e.target.value)
                                 }
-                                onBlur={(e) =>
-                                  verifyPhoneUnique(warnKey, m.countryCode, e.target.value)
-                                }
+                                onBlur={(e) => {
+                                  if (editedDupFieldsRef.current.phones[warnKey]) {
+                                    verifyPhoneUnique(warnKey, m.countryCode, e.target.value);
+                                  }
+                                }}
                                 placeholder="e.g. 9825099887"
                                 className="contact-phone-input"
                               />
@@ -1168,15 +1433,45 @@ export default function ContactFormPage() {
             description="Organize contacts cleanly and keep detailed notes."
           >
             {canAssign ? (
-              <FormSelect
-                name="assignedTo"
-                label="Assigned Executive"
-                icon={UserCheck}
-                value={form.assignedTo}
-                onChange={handleField('assignedTo')}
-                options={employeeOptions}
-                placeholder="Select executive (optional)..."
-              />
+              <>
+                <FormSelect
+                  name="assignedTo"
+                  label="Assigned Executive"
+                  icon={UserCheck}
+                  value={form.assignedTo}
+                  onChange={handleField('assignedTo')}
+                  options={employeeOptions}
+                  placeholder="Auto Geo-Assign (or select executive)..."
+                />
+                {!form.assignedTo && geoMatch?.matched && (
+                  <div className="contact-geo-hint-banner">
+                    <RouteIcon size={16} />
+                    <div>
+                      <strong>
+                        Geo Auto-Assign Active: {geoMatch.state}
+                        {geoMatch.city ? ` — ${geoMatch.city}` : ' (All Cities)'} &rarr;{' '}
+                        {geoMatchedNamesLabel}
+                      </strong>
+                      <p>
+                        Saving without selecting a specific executive will route this Contact to{' '}
+                        {geoMatchedNamesLabel} (equal access). Pick a specific executive above to
+                        assign exclusively to 1 person.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : !form.assignedTo && geoMatch?.matched ? (
+              <div className="contact-geo-hint-banner">
+                <RouteIcon size={16} />
+                <div>
+                  <strong>
+                    Geo Rule Match: {geoMatch.state}
+                    {geoMatch.city ? ` — ${geoMatch.city}` : ''} &rarr; {geoMatchedNamesLabel}
+                  </strong>
+                  <p>This territory routes automatically to {geoMatchedNamesLabel} on save.</p>
+                </div>
+              </div>
             ) : null}
 
             {isEditMode && form.status !== 'CONVERTED_TO_LEAD' && (
@@ -1288,6 +1583,10 @@ export default function ContactFormPage() {
               <div>
                 <dt>Entered By</dt>
                 <dd>{enteredByName}</dd>
+              </div>
+              <div>
+                <dt>Assigned To</dt>
+                <dd>{assignedToName}</dd>
               </div>
               {form.gstNumber && (
                 <div>

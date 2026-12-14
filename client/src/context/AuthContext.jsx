@@ -26,6 +26,7 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const profile = await authService.getMe();
+      tokenStorage.setSessionOwnerId(profile.user?._id || '');
       setUser(profile.user);
       setCompanies(profile.companies || []);
       if (profile.user?.role === 'SUPER_ADMIN') {
@@ -50,10 +51,12 @@ export const AuthProvider = ({ children }) => {
 
   const login = useCallback(async ({ loginId, password }) => {
     const data = await authService.login({ loginId, password });
+    tokenStorage.clearTokens();
     tokenStorage.setTokens({
       accessToken: data.accessToken,
       refreshToken: data.refreshToken
     });
+    tokenStorage.setSessionOwnerId(data.user?._id || '');
     if (data.user?.role === 'SUPER_ADMIN') {
       tokenStorage.setActiveCompanyId('');
     } else if (data.companies?.length > 0) {

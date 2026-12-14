@@ -9,8 +9,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/status', whatsappController.getStatus);
-router.post('/connect', requireRoles(ROLES.SUPER_ADMIN, ROLES.ADMIN), whatsappController.connect);
-router.post('/disconnect', requireRoles(ROLES.SUPER_ADMIN, ROLES.ADMIN), whatsappController.disconnect);
+router.post('/connect', requireRoles(ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN), whatsappController.connect);
+router.post('/disconnect', requireRoles(ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN), whatsappController.disconnect);
 
 export default router;
 

@@ -11,10 +11,15 @@ import {
   buildPaginationMeta,
   buildSearchRegex
 } from '../utils/paginationHelper.js';
+import { ensureSourcesSynced, mirrorUnifiedSourceChange } from './masterOption.service.js';
 import { getUsersMapByIds } from './user.service.js';
 import {
-  resolveAutoAssignedEmployee,
-  verifyCompanyEmployee
+  buildAssigneeScopeOr,
+  hasAssigneeAccess,
+  normalizeAssigneeIds,
+  resolveAutoAssignedEmployeeDetails,
+  verifyCompanyEmployee,
+  verifyCompanyEmployees
 } from './leadAssignment.service.js';
 
 const DEFAULT_LEAD_SOURCES = [
@@ -52,22 +57,30 @@ const getNextNumericLeadNumber = async (CounterModel, LeadModel) => {
 };
 
 const applyEmployeeScopeIfNeeded = (filter, actor, query) => {
-  if (actor.role === ROLES.SALES_EMPLOYEE) {
-    filter.assignedTo = actor._id;
-  } else if (query.assignedTo) {
-    filter.assignedTo = query.assignedTo;
-  }
+  const targetUserId =
+    actor.role === ROLES.SALES_EMPLOYEE ? actor._id : query.assignedTo || null;
+  if (!targetUserId) return;
+  filter.$and = filter.$and || [];
+  filter.$and.push({ $or: buildAssigneeScopeOr(targetUserId) });
 };
 
 const hydrateLeadsWithUsers = async (leads) => {
   const userMap = await getUsersMapByIds(
-    leads.flatMap((l) => [l.assignedTo, l.createdBy, l.enteredBy])
+    leads.flatMap((l) => [l.assignedTo, ...(l.assignedToIds || []), l.createdBy, l.enteredBy])
   );
   return leads.map((lead) => {
     const resolvedEnteredBy = lead.enteredBy || lead.createdBy;
+    const ids = normalizeAssigneeIds(lead.assignedTo, lead.assignedToIds);
+    const assignedToUsers = ids.map((id) => userMap.get(id)).filter(Boolean);
+    const primaryUser =
+      (lead.assignedTo ? userMap.get(String(lead.assignedTo)) || null : null) ||
+      assignedToUsers[0] ||
+      null;
     return {
       ...lead,
-      assignedToUser: lead.assignedTo ? userMap.get(String(lead.assignedTo)) || null : null,
+      assignedToIds: ids,
+      assignedToUser: primaryUser,
+      assignedToUsers: assignedToUsers.length > 0 ? assignedToUsers : primaryUser ? [primaryUser] : [],
       enteredByUser: resolvedEnteredBy ? userMap.get(String(resolvedEnteredBy)) || null : null,
       createdByUser: userMap.get(String(lead.createdBy)) || null
     };
@@ -76,16 +89,7 @@ const hydrateLeadsWithUsers = async (leads) => {
 
 export const listLeadSources = async (tenantModels) => {
   const { MasterOption } = tenantModels;
-  const existing = await MasterOption.find({ category: 'LEAD_SOURCE', isActive: true })
-    .sort({ label: 1 })
-    .lean();
-  const existingSet = new Set(existing.map((o) => o.label.toLowerCase()));
-  const missing = DEFAULT_LEAD_SOURCES.filter((lbl) => !existingSet.has(lbl.toLowerCase())).map(
-    (lbl) => ({ category: 'LEAD_SOURCE', label: lbl, value: lbl, isActive: true })
-  );
-  if (missing.length > 0) {
-    await MasterOption.insertMany(missing, { ordered: false }).catch(() => {});
-  }
+  await ensureSourcesSynced(MasterOption);
   const all = await MasterOption.find({ category: 'LEAD_SOURCE', isActive: true })
     .sort({ label: 1 })
     .lean();
@@ -100,13 +104,28 @@ export const createLeadSource = async (tenantModels, label, actor) => {
     category: 'LEAD_SOURCE',
     label: { $regex: `^${cleanLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' }
   }).lean();
-  if (existing) return existing;
-  return MasterOption.create({
+  if (existing) {
+    await mirrorUnifiedSourceChange(MasterOption, {
+      category: 'LEAD_SOURCE',
+      op: 'create',
+      newLabel: existing.label,
+      actorId: actor._id
+    });
+    return existing;
+  }
+  const created = await MasterOption.create({
     category: 'LEAD_SOURCE',
     label: cleanLabel,
     value: cleanLabel,
     createdBy: actor._id
   });
+  await mirrorUnifiedSourceChange(MasterOption, {
+    category: 'LEAD_SOURCE',
+    op: 'create',
+    newLabel: cleanLabel,
+    actorId: actor._id
+  });
+  return created;
 };
 
 export const listLeads = async (tenantModels, query = {}, actor) => {
@@ -118,6 +137,7 @@ export const listLeads = async (tenantModels, query = {}, actor) => {
 
   if (query.status) filter.status = query.status;
   if (query.source) filter.source = buildSearchRegex(query.source);
+  if (query.industryType) filter.industryType = buildSearchRegex(query.industryType);
   if (query.enteredBy) filter.enteredBy = query.enteredBy;
   if (query.city) filter.city = buildSearchRegex(query.city);
   if (query.state) filter.state = buildSearchRegex(query.state);
@@ -129,13 +149,17 @@ export const listLeads = async (tenantModels, query = {}, actor) => {
   }
   if (query.search) {
     const regex = buildSearchRegex(query.search);
-    filter.$or = [
-      { leadNumber: regex },
-      { customerOrCompanyName: regex },
-      { contactPerson: regex },
-      { mobileNumber: regex },
-      { city: regex }
-    ];
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { leadNumber: regex },
+        { customerOrCompanyName: regex },
+        { contactPerson: regex },
+        { mobileNumber: regex },
+        { industryType: regex },
+        { city: regex }
+      ]
+    });
   }
 
   const [leads, total] = await Promise.all([
@@ -193,10 +217,7 @@ export const getLeadById = async (tenantModels, leadId, actor) => {
     throw new ApiError(404, 'Lead not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(lead.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(lead, actor._id)) {
     throw new ApiError(403, 'Access denied to lead not assigned to you');
   }
 
@@ -244,28 +265,44 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
   const resolvedAddress = sourceContact ? sourceContact.address || '' : payload.address || '';
   const resolvedCity = sourceContact ? sourceContact.city || 'N/A' : payload.city;
   const resolvedState = sourceContact ? sourceContact.state || 'N/A' : payload.state;
+  const resolvedIndustryType = sourceContact
+    ? sourceContact.industryType || payload.industryType || ''
+    : payload.industryType || '';
   const resolvedLabelIds =
     Array.isArray(payload.labelIds) && payload.labelIds.length > 0
       ? payload.labelIds
       : sourceContact?.labelIds || [];
 
   let assignedTo = payload.assignedTo || null;
+  let assignedToIds = [];
   let assignmentMode = ASSIGNMENT_MODES.MANUAL;
 
-  if (assignedTo) {
+  if (Array.isArray(payload.assignedToIds) && payload.assignedToIds.length > 0) {
+    const cleanIds = normalizeAssigneeIds(assignedTo, payload.assignedToIds);
+    await verifyCompanyEmployees(cleanIds, activeCompany._id);
+    assignedTo = cleanIds[0];
+    assignedToIds = cleanIds;
+  } else if (assignedTo) {
     await verifyCompanyEmployee(assignedTo, activeCompany._id);
+    assignedToIds = [String(assignedTo)];
   } else {
-    // Attempt geographical auto-assignment by state & city
-    const autoEmployeeId = await resolveAutoAssignedEmployee(tenantModels, {
-      state: resolvedState,
-      city: resolvedCity
-    });
-    if (autoEmployeeId) {
-      assignedTo = autoEmployeeId;
+    // Attempt geographical auto-assignment by state & city (supports multi-employee equal pool)
+    const geoMatch = await resolveAutoAssignedEmployeeDetails(
+      tenantModels,
+      {
+        state: resolvedState,
+        city: resolvedCity
+      },
+      activeCompany._id
+    );
+    if (geoMatch) {
+      assignedTo = geoMatch.assignedTo;
+      assignedToIds = (geoMatch.assignedToIds || []).map(String);
       assignmentMode = ASSIGNMENT_MODES.AUTO;
     } else if (actor.role === ROLES.SALES_EMPLOYEE) {
       // Fallback: assign to creating sales employee if no geo rule matched
       assignedTo = actor._id;
+      assignedToIds = [String(actor._id)];
     }
   }
 
@@ -290,6 +327,7 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
     city: resolvedCity,
     state: resolvedState,
     source: payload.source || sourceContact?.source || 'Direct',
+    industryType: resolvedIndustryType,
     creationDate: payload.creationDate ? new Date(payload.creationDate) : new Date(),
     enteredBy,
     nextFollowUpDate,
@@ -299,6 +337,7 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
     remarks: payload.remarks || '',
     leadNumber,
     assignedTo,
+    assignedToIds,
     assignmentMode,
     status: initialStatus,
     createdBy: actor._id
@@ -308,6 +347,11 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
     sourceContact.status = 'CONVERTED_TO_LEAD';
     sourceContact.convertedLeadId = lead._id;
     sourceContact.convertedAt = new Date();
+    if (!sourceContact.assignedTo && assignedTo) {
+      sourceContact.assignedTo = assignedTo;
+      sourceContact.assignedToIds = assignedToIds;
+      sourceContact.assignmentMode = assignmentMode;
+    }
     await sourceContact.save();
   }
 
@@ -330,6 +374,7 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
       leadId: lead._id,
       customerId: lead.customerId || null,
       assignedTo: assignedTo || actor._id,
+      assignedToIds: assignedToIds.length > 0 ? assignedToIds : [String(assignedTo || actor._id)],
       scheduledAt: nextFollowUpDate,
       reminderNote: payload.remarks || 'Follow-up scheduled with lead',
       status: 'PENDING',
@@ -356,10 +401,7 @@ export const updateLead = async (tenantModels, leadId, payload, actor, activeCom
     throw new ApiError(404, 'Lead not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(existing.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(existing, actor._id)) {
     throw new ApiError(403, 'Access denied to update this lead');
   }
 
@@ -373,6 +415,7 @@ export const updateLead = async (tenantModels, leadId, payload, actor, activeCom
     delete safePayload.address;
     delete safePayload.city;
     delete safePayload.state;
+    delete safePayload.industryType;
   }
 
   if (safePayload.enteredBy && actor.role === ROLES.SALES_EMPLOYEE) {
@@ -381,17 +424,52 @@ export const updateLead = async (tenantModels, leadId, payload, actor, activeCom
     await verifyCompanyEmployee(safePayload.enteredBy, activeCompany._id);
   }
 
+  const hasAssignedToIdsInput = Array.isArray(safePayload.assignedToIds);
+  const existingIdsStr = normalizeAssigneeIds(existing.assignedTo, existing.assignedToIds).join(',');
+  const nextExplicitIds = hasAssignedToIdsInput
+    ? normalizeAssigneeIds(safePayload.assignedTo, safePayload.assignedToIds)
+    : safePayload.assignedTo
+      ? [String(safePayload.assignedTo)]
+      : null;
+
   const isAssigneeChanging =
-    safePayload.assignedTo !== undefined &&
-    String(safePayload.assignedTo || '') !== String(existing.assignedTo || '');
+    (safePayload.assignedTo !== undefined &&
+      String(safePayload.assignedTo || '') !== String(existing.assignedTo || '')) ||
+    (nextExplicitIds !== null && nextExplicitIds.join(',') !== existingIdsStr);
 
   if (isAssigneeChanging) {
     if (!hasModulePermission(actor, MODULES.LEADS, ACTIONS.ASSIGN)) {
       throw new ApiError(403, 'Permission denied: requires assign access on leads');
     }
-    if (safePayload.assignedTo) {
-      await verifyCompanyEmployee(safePayload.assignedTo, activeCompany._id);
+    if (nextExplicitIds && nextExplicitIds.length > 0) {
+      await verifyCompanyEmployees(nextExplicitIds, activeCompany._id);
+      safePayload.assignedTo = nextExplicitIds[0];
+      safePayload.assignedToIds = nextExplicitIds;
       existing.assignmentMode = ASSIGNMENT_MODES.MANUAL;
+    } else if (safePayload.assignedTo === null || safePayload.assignedTo === '') {
+      safePayload.assignedTo = null;
+      safePayload.assignedToIds = [];
+    }
+  }
+
+  const nextAssignedTo =
+    safePayload.assignedTo !== undefined ? safePayload.assignedTo || null : existing.assignedTo;
+  const nextState = safePayload.state !== undefined ? safePayload.state : existing.state;
+  const nextCity = safePayload.city !== undefined ? safePayload.city : existing.city;
+
+  if (!nextAssignedTo && nextState) {
+    const geoMatch = await resolveAutoAssignedEmployeeDetails(
+      tenantModels,
+      { state: nextState, city: nextCity },
+      activeCompany._id
+    );
+    if (geoMatch) {
+      safePayload.assignedTo = geoMatch.assignedTo;
+      safePayload.assignedToIds = (geoMatch.assignedToIds || []).map(String);
+      existing.assignmentMode = ASSIGNMENT_MODES.AUTO;
+      if (existing.status === 'New Enquiry' && !safePayload.status) {
+        safePayload.status = 'Assigned';
+      }
     }
   }
 
@@ -413,6 +491,21 @@ export const updateLead = async (tenantModels, leadId, payload, actor, activeCom
   Object.assign(existing, safePayload);
   await existing.save();
 
+  if (isAssigneeChanging && existing.assignedTo) {
+    await FollowUp.updateMany(
+      { leadId: existing._id, status: 'PENDING' },
+      {
+        $set: {
+          assignedTo: existing.assignedTo,
+          assignedToIds:
+            Array.isArray(existing.assignedToIds) && existing.assignedToIds.length > 0
+              ? existing.assignedToIds
+              : [existing.assignedTo]
+        }
+      }
+    );
+  }
+
   const nextFollowUpIso = existing.nextFollowUpDate
     ? new Date(existing.nextFollowUpDate).toISOString()
     : '';
@@ -421,6 +514,10 @@ export const updateLead = async (tenantModels, leadId, payload, actor, activeCom
       leadId: existing._id,
       customerId: existing.customerId || null,
       assignedTo: existing.assignedTo || actor._id,
+      assignedToIds:
+        Array.isArray(existing.assignedToIds) && existing.assignedToIds.length > 0
+          ? existing.assignedToIds
+          : [existing.assignedTo || actor._id],
       scheduledAt: existing.nextFollowUpDate,
       reminderNote: safePayload.remarks || 'Follow-up date updated on Lead',
       status: 'PENDING',
@@ -473,10 +570,7 @@ export const updateLeadStatus = async (tenantModels, leadId, { status, remark, l
     throw new ApiError(404, 'Lead not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(lead.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(lead, actor._id)) {
     throw new ApiError(403, 'Access denied to update status for this lead');
   }
 
@@ -500,7 +594,7 @@ export const updateLeadStatus = async (tenantModels, leadId, { status, remark, l
 };
 
 export const assignLead = async (tenantModels, leadId, { assignedTo, remark }, actor, activeCompany) => {
-  const { Lead, LeadActivity } = tenantModels;
+  const { Lead, LeadActivity, FollowUp } = tenantModels;
   const lead = await Lead.findById(leadId);
   if (!lead) {
     throw new ApiError(404, 'Lead not found');
@@ -510,11 +604,17 @@ export const assignLead = async (tenantModels, leadId, { assignedTo, remark }, a
   const previousAssignee = lead.assignedTo ? String(lead.assignedTo) : 'Unassigned';
 
   lead.assignedTo = assignedTo;
+  lead.assignedToIds = [assignedTo];
   lead.assignmentMode = ASSIGNMENT_MODES.MANUAL;
   if (lead.status === 'New Enquiry') {
     lead.status = 'Assigned';
   }
   await lead.save();
+
+  await FollowUp.updateMany(
+    { leadId: lead._id, status: 'PENDING' },
+    { $set: { assignedTo, assignedToIds: [assignedTo] } }
+  );
 
   await LeadActivity.create({
     leadId: lead._id,
@@ -537,10 +637,7 @@ export const addLeadRemark = async (tenantModels, leadId, { remark }, actor) => 
     throw new ApiError(404, 'Lead not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(lead.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(lead, actor._id)) {
     throw new ApiError(403, 'Access denied to add remarks to this lead');
   }
 
@@ -561,10 +658,7 @@ export const convertLeadToCustomer = async (tenantModels, leadId, actor) => {
     throw new ApiError(404, 'Lead not found');
   }
 
-  if (
-    actor.role === ROLES.SALES_EMPLOYEE &&
-    String(lead.assignedTo || '') !== String(actor._id)
-  ) {
+  if (actor.role === ROLES.SALES_EMPLOYEE && !hasAssigneeAccess(lead, actor._id)) {
     throw new ApiError(403, 'Access denied to convert this lead');
   }
 

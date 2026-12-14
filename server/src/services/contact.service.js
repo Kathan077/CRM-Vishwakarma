@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { COUNTER_KEYS, ROLES } from '../config/constants.js';
+import { ASSIGNMENT_MODES, COUNTER_KEYS, ROLES } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { ACTIONS, MODULES } from '../config/permissions.js';
 import { getTenantModels } from '../config/tenantDbManager.js';
@@ -11,19 +11,28 @@ import {
   buildSearchRegex,
   parsePaginationParams
 } from '../utils/paginationHelper.js';
-import { verifyCompanyEmployee } from './leadAssignment.service.js';
+import {
+  buildAssigneeScopeOr,
+  hasAssigneeAccess,
+  normalizeAssigneeIds,
+  resolveAutoAssignedEmployeeDetails,
+  verifyCompanyEmployee,
+  verifyCompanyEmployees
+} from './leadAssignment.service.js';
+import { ensureSourcesSynced, mirrorUnifiedSourceChange } from './masterOption.service.js';
 import { getUsersMapByIds } from './user.service.js';
 
 const DEFAULT_MASTER_OPTIONS = Object.freeze({
   CONTACT_SOURCE: [
+    'Cold Call',
+    'Direct',
     'Exhibition',
     'IndiaMART',
+    'Other',
+    'Referral',
     'TradeIndia',
     'Website',
-    'Referral',
-    'WhatsApp',
-    'Cold Call',
-    'Direct'
+    'WhatsApp'
   ],
   INDUSTRY_TYPE: [
     'Pipe & Profile Extrusion',
@@ -313,7 +322,8 @@ const resolvePhoneSyncContacts = async (tenantModels, payload = {}, actor) => {
   const { Contact } = tenantModels;
   const filter = {};
   if (actor.role === ROLES.SALES_EMPLOYEE) {
-    filter.$or = [{ assignedTo: actor._id }, { createdBy: actor._id }];
+    filter.$and = filter.$and || [];
+    filter.$and.push({ $or: [...buildAssigneeScopeOr(actor._id), { createdBy: actor._id }] });
   }
 
   if (payload.mode === 'selected') {
@@ -352,10 +362,16 @@ const resolvePhoneSyncContacts = async (tenantModels, payload = {}, actor) => {
 
 const hydrateContactsWithUsers = async (contacts, actorId = null) => {
   const userMap = await getUsersMapByIds(
-    contacts.flatMap((c) => [c.assignedTo, c.createdBy, c.enteredBy])
+    contacts.flatMap((c) => [c.assignedTo, ...(c.assignedToIds || []), c.createdBy, c.enteredBy])
   );
   return contacts.map((contact) => {
     const resolvedEnteredById = contact.enteredBy || contact.createdBy;
+    const ids = normalizeAssigneeIds(contact.assignedTo, contact.assignedToIds);
+    const assignedToUsers = ids.map((id) => userMap.get(id)).filter(Boolean);
+    const primaryUser =
+      (contact.assignedTo ? userMap.get(String(contact.assignedTo)) || null : null) ||
+      assignedToUsers[0] ||
+      null;
     return {
       ...contact,
       sourceDetails:
@@ -364,7 +380,9 @@ const hydrateContactsWithUsers = async (contacts, actorId = null) => {
           : contact.source
             ? [contact.source]
             : ['Direct'],
-      assignedToUser: contact.assignedTo ? userMap.get(String(contact.assignedTo)) || null : null,
+      assignedToIds: ids,
+      assignedToUser: primaryUser,
+      assignedToUsers: assignedToUsers.length > 0 ? assignedToUsers : primaryUser ? [primaryUser] : [],
       enteredByUser: resolvedEnteredById ? userMap.get(String(resolvedEnteredById)) || null : null,
       createdByUser: userMap.get(String(contact.createdBy)) || null,
       isSyncedByMe:
@@ -378,9 +396,11 @@ const hydrateContactsWithUsers = async (contacts, actorId = null) => {
 const buildContactListFilter = (query = {}, actor) => {
   const filter = {};
   if (actor.role === ROLES.SALES_EMPLOYEE) {
-    filter.$or = [{ assignedTo: actor._id }, { createdBy: actor._id }];
+    filter.$and = filter.$and || [];
+    filter.$and.push({ $or: [...buildAssigneeScopeOr(actor._id), { createdBy: actor._id }] });
   } else if (query.assignedTo) {
-    filter.assignedTo = query.assignedTo;
+    filter.$and = filter.$and || [];
+    filter.$and.push({ $or: buildAssigneeScopeOr(query.assignedTo) });
   }
 
   if (query.unconvertedOnly === 'true') {
@@ -458,7 +478,7 @@ export const listContacts = async (tenantModels, query = {}, actor) => {
 
   const activeBaseFilter = { status: { $ne: 'ARCHIVED' } };
   if (actor.role === ROLES.SALES_EMPLOYEE) {
-    activeBaseFilter.$or = [{ assignedTo: actor._id }, { createdBy: actor._id }];
+    activeBaseFilter.$or = [...buildAssigneeScopeOr(actor._id), { createdBy: actor._id }];
   }
 
   const [contacts, total, unsyncedCount, syncedCount] = await Promise.all([
@@ -553,6 +573,7 @@ export const exportContactsCsv = async (tenantModels, query = {}, actor) => {
 
 export const listContactOptions = async (tenantModels) => {
   const { MasterOption } = tenantModels;
+  await ensureSourcesSynced(MasterOption);
   const existing = await MasterOption.find({
     category: { $in: ['CONTACT_SOURCE', 'INDUSTRY_TYPE'] },
     isActive: true
@@ -600,15 +621,66 @@ export const createContactOption = async (tenantModels, { category, label }, act
   }).lean();
 
   if (existing) {
+    if (category === 'CONTACT_SOURCE') {
+      await mirrorUnifiedSourceChange(MasterOption, {
+        category,
+        op: 'create',
+        newLabel: existing.label,
+        actorId: actor._id
+      });
+    }
     return existing;
   }
 
-  return MasterOption.create({
+  const created = await MasterOption.create({
     category,
     label: cleanLabel,
     value: cleanLabel,
     createdBy: actor._id
   });
+
+  if (category === 'CONTACT_SOURCE') {
+    await mirrorUnifiedSourceChange(MasterOption, {
+      category,
+      op: 'create',
+      newLabel: cleanLabel,
+      actorId: actor._id
+    });
+  }
+
+  return created;
+};
+
+const escapeRegex = (val = '') => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const buildExactNameRegex = (value = '') => {
+  const parts = String(value || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  return new RegExp(`^${parts.map(escapeRegex).join('\\s+')}$`, 'i');
+};
+
+const formatExistingContactSummary = (match) => {
+  if (!match) return '';
+  const ref = match.contactNumber ? ` (#${match.contactNumber})` : '';
+  const person = match.contactPerson ? `, ${match.contactPerson}` : '';
+  const mobile = match.mobileNumber ? ` · ${match.mobileNumber}` : '';
+  return `"${match.companyName}"${ref}${person}${mobile}`;
+};
+
+const formatPhoneDuplicateMessage = (match) => {
+  const ref = match.contactNumber ? ` (#${match.contactNumber})` : '';
+  const personPart = match.contactPerson ? `${match.contactPerson} · ` : '';
+  return `Already saved under "${match.companyName}"${ref} (${personPart}${match.mobileNumber}). Change this mobile number to save.`;
+};
+
+const formatSoftNameWarningMessage = (fieldLabel, value, matches = []) => {
+  const first = matches[0];
+  const summary = formatExistingContactSummary(first);
+  const moreSuffix = matches.length > 1 ? ` +${matches.length - 1} more` : '';
+  return `${fieldLabel} "${value}" already exists (${summary}${moreSuffix}). You can change it (e.g. "${value} 2") or proceed to save.`;
 };
 
 export const checkPhoneDuplicate = async (tenantModels, payload = {}) => {
@@ -633,12 +705,81 @@ export const checkPhoneDuplicate = async (tenantModels, payload = {}) => {
   return match
     ? {
         duplicate: true,
+        hardBlock: true,
         existingContact: match,
-        message: `Already saved under "${match.companyName}"${
-          match.contactNumber ? ` (#${match.contactNumber})` : ''
-        }.`
+        message: formatPhoneDuplicateMessage(match)
       }
-    : { duplicate: false };
+    : { duplicate: false, hardBlock: false };
+};
+
+export const checkContactDuplicates = async (tenantModels, payload = {}) => {
+  const { Contact } = tenantModels;
+  const baseQuery = { status: { $ne: 'ARCHIVED' } };
+  if (payload.excludeContactId) {
+    baseQuery._id = { $ne: payload.excludeContactId };
+  }
+
+  const phoneInputs = Array.isArray(payload.phones)
+    ? payload.phones
+    : payload.number
+      ? [{ countryCode: payload.countryCode || '+91', number: payload.number }]
+      : [];
+
+  const phoneKeys = Array.from(
+    new Set(
+      phoneInputs.flatMap((entry) =>
+        normalizePhoneEntry(entry?.countryCode || '+91', entry?.number || '').keys
+      )
+    )
+  );
+
+  const cleanCompanyName = String(payload.companyName || '').trim().replace(/\s+/g, ' ');
+  const cleanContactPerson = String(payload.contactPerson || '').trim().replace(/\s+/g, ' ');
+  const companyRegex = cleanCompanyName.length >= 2 ? buildExactNameRegex(cleanCompanyName) : null;
+  const personRegex = cleanContactPerson.length >= 2 ? buildExactNameRegex(cleanContactPerson) : null;
+
+  const selectFields = 'contactNumber companyName contactPerson mobileNumber';
+
+  const [phoneMatch, companyMatches, contactPersonMatches] = await Promise.all([
+    phoneKeys.length > 0
+      ? Contact.findOne({ ...baseQuery, normalizedPhones: { $in: phoneKeys } })
+          .select(selectFields)
+          .lean()
+      : Promise.resolve(null),
+    companyRegex
+      ? Contact.find({ ...baseQuery, companyName: companyRegex })
+          .select(selectFields)
+          .limit(5)
+          .lean()
+      : Promise.resolve([]),
+    personRegex
+      ? Contact.find({ ...baseQuery, contactPerson: personRegex })
+          .select(selectFields)
+          .limit(5)
+          .lean()
+      : Promise.resolve([])
+  ]);
+
+  return {
+    phoneDuplicate: Boolean(phoneMatch),
+    phoneHardBlock: Boolean(phoneMatch),
+    phoneExisting: phoneMatch || null,
+    phoneMessage: phoneMatch ? formatPhoneDuplicateMessage(phoneMatch) : '',
+    companyNameDuplicate: companyMatches.length > 0,
+    companyNameSoftWarning: companyMatches.length > 0,
+    companyMatches,
+    companyNameMessage:
+      companyMatches.length > 0
+        ? formatSoftNameWarningMessage('Company name', cleanCompanyName, companyMatches)
+        : '',
+    contactPersonDuplicate: contactPersonMatches.length > 0,
+    contactPersonSoftWarning: contactPersonMatches.length > 0,
+    contactPersonMatches,
+    contactPersonMessage:
+      contactPersonMatches.length > 0
+        ? formatSoftNameWarningMessage('Contact person', cleanContactPerson, contactPersonMatches)
+        : ''
+  };
 };
 
 export const getContactById = async (tenantModels, contactId, actor) => {
@@ -654,7 +795,7 @@ export const getContactById = async (tenantModels, contactId, actor) => {
 
   if (
     actor.role === ROLES.SALES_EMPLOYEE &&
-    String(contact.assignedTo || '') !== String(actor._id) &&
+    !hasAssigneeAccess(contact, actor._id) &&
     String(contact.createdBy || '') !== String(actor._id) &&
     String(contact.enteredBy || '') !== String(actor._id)
   ) {
@@ -754,10 +895,31 @@ export const createContact = async (tenantModels, payload, actor, activeCompany)
   await assertNoDuplicatePhones(Contact, prepared.normalizedPhones, null);
 
   let assignedTo = prepared.assignedTo || null;
-  if (assignedTo) {
+  let assignedToIds = [];
+  let assignmentMode = ASSIGNMENT_MODES.MANUAL;
+
+  if (Array.isArray(prepared.assignedToIds) && prepared.assignedToIds.length > 0) {
+    const cleanIds = normalizeAssigneeIds(assignedTo, prepared.assignedToIds);
+    await verifyCompanyEmployees(cleanIds, activeCompany._id);
+    assignedTo = cleanIds[0];
+    assignedToIds = cleanIds;
+  } else if (assignedTo) {
     await verifyCompanyEmployee(assignedTo, activeCompany._id);
-  } else if (actor.role === ROLES.SALES_EMPLOYEE) {
-    assignedTo = actor._id;
+    assignedToIds = [String(assignedTo)];
+  } else {
+    const geoMatch = await resolveAutoAssignedEmployeeDetails(
+      tenantModels,
+      { state: prepared.state, city: prepared.city },
+      activeCompany._id
+    );
+    if (geoMatch) {
+      assignedTo = geoMatch.assignedTo;
+      assignedToIds = (geoMatch.assignedToIds || []).map(String);
+      assignmentMode = ASSIGNMENT_MODES.AUTO;
+    } else if (actor.role === ROLES.SALES_EMPLOYEE) {
+      assignedTo = actor._id;
+      assignedToIds = [String(actor._id)];
+    }
   }
 
   let enteredBy = actor._id;
@@ -774,6 +936,8 @@ export const createContact = async (tenantModels, payload, actor, activeCompany)
     creationDate: prepared.creationDate ? new Date(prepared.creationDate) : new Date(),
     enteredBy,
     assignedTo,
+    assignedToIds,
+    assignmentMode,
     status: prepared.status || 'NEW',
     convertedLeadId: null,
     convertedAt: null,
@@ -792,7 +956,7 @@ export const updateContact = async (tenantModels, contactId, payload, actor, act
 
   if (
     actor.role === ROLES.SALES_EMPLOYEE &&
-    String(existing.assignedTo || '') !== String(actor._id) &&
+    !hasAssigneeAccess(existing, actor._id) &&
     String(existing.createdBy || '') !== String(actor._id) &&
     String(existing.enteredBy || '') !== String(actor._id)
   ) {
@@ -804,16 +968,49 @@ export const updateContact = async (tenantModels, contactId, payload, actor, act
     await assertNoDuplicatePhones(Contact, prepared.normalizedPhones, contactId);
   }
 
+  const hasAssignedToIdsInput = Array.isArray(prepared.assignedToIds);
+  const existingIdsStr = normalizeAssigneeIds(existing.assignedTo, existing.assignedToIds).join(',');
+  const nextExplicitIds = hasAssignedToIdsInput
+    ? normalizeAssigneeIds(prepared.assignedTo, prepared.assignedToIds)
+    : prepared.assignedTo
+      ? [String(prepared.assignedTo)]
+      : null;
+
   const isAssigneeChanging =
-    prepared.assignedTo !== undefined &&
-    String(prepared.assignedTo || '') !== String(existing.assignedTo || '');
+    (prepared.assignedTo !== undefined &&
+      String(prepared.assignedTo || '') !== String(existing.assignedTo || '')) ||
+    (nextExplicitIds !== null && nextExplicitIds.join(',') !== existingIdsStr);
 
   if (isAssigneeChanging) {
     if (!hasModulePermission(actor, MODULES.CONTACTS, ACTIONS.ASSIGN)) {
       throw new ApiError(403, 'Permission denied: requires assign access on contacts');
     }
-    if (prepared.assignedTo) {
-      await verifyCompanyEmployee(prepared.assignedTo, activeCompany._id);
+    if (nextExplicitIds && nextExplicitIds.length > 0) {
+      await verifyCompanyEmployees(nextExplicitIds, activeCompany._id);
+      prepared.assignedTo = nextExplicitIds[0];
+      prepared.assignedToIds = nextExplicitIds;
+      prepared.assignmentMode = ASSIGNMENT_MODES.MANUAL;
+    } else if (prepared.assignedTo === null || prepared.assignedTo === '') {
+      prepared.assignedTo = null;
+      prepared.assignedToIds = [];
+    }
+  }
+
+  const nextAssignedTo =
+    prepared.assignedTo !== undefined ? prepared.assignedTo || null : existing.assignedTo;
+  const nextState = prepared.state !== undefined ? prepared.state : existing.state;
+  const nextCity = prepared.city !== undefined ? prepared.city : existing.city;
+
+  if (!nextAssignedTo && nextState) {
+    const geoMatch = await resolveAutoAssignedEmployeeDetails(
+      tenantModels,
+      { state: nextState, city: nextCity },
+      activeCompany._id
+    );
+    if (geoMatch) {
+      prepared.assignedTo = geoMatch.assignedTo;
+      prepared.assignedToIds = (geoMatch.assignedToIds || []).map(String);
+      prepared.assignmentMode = ASSIGNMENT_MODES.AUTO;
     }
   }
 

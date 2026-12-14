@@ -31,7 +31,7 @@ import { usePageScope } from '../../hooks/usePageScope.js';
 import { usePermission } from '../../hooks/usePermission.js';
 import { useToast } from '../../hooks/useToast.js';
 import { contactService } from '../../services/contactService.js';
-import { formatDate, formatDateTime, getInitials } from '../../utils/formatters.js';
+import { formatAssigneesSummary, formatDate, formatDateTime, getInitials } from '../../utils/formatters.js';
 import './ContactDetailPage.css';
 
 export default function ContactDetailPage() {
@@ -234,7 +234,7 @@ export default function ContactDetailPage() {
                 <UserCheck size={14} />
                 <span>
                   Entered By: <strong>{contact.enteredByUser?.name || 'System'}</strong> · Owner:{' '}
-                  <strong>{contact.assignedToUser?.name || 'Unassigned'}</strong>
+                  <strong>{formatAssigneesSummary(contact, { full: true })}</strong>
                 </span>
               </span>
             </div>

@@ -10,6 +10,7 @@ import {
   buildSearchRegex
 } from '../utils/paginationHelper.js';
 import { getUsersMapByIds } from './user.service.js';
+import { buildAssigneeScopeOr, hasAssigneeAccess } from './leadAssignment.service.js';
 
 const buildCompanySnapshot = (company, overrides = {}) => ({
   name: company.name,
@@ -28,7 +29,10 @@ const buildCompanySnapshot = (company, overrides = {}) => ({
       ? overrides.footerImagePath
       : company.footerImagePath || '',
   logoDisplay: overrides.logoDisplay || 'logo',
-  bankDetails: company.bankDetails || {},
+  bankDetails:
+    overrides.bankDetails && typeof overrides.bankDetails === 'object'
+      ? { ...(company.bankDetails || {}), ...overrides.bankDetails }
+      : company.bankDetails || {},
   termsAndConditions: company.termsAndConditions || ''
 });
 
@@ -67,13 +71,125 @@ const buildBuyerSnapshot = (customer, lead, override = {}, leadContact = null) =
   };
 };
 
+const escapeRegex = (val = '') => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const buildExactProductNameRegex = (name = '') => {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  return new RegExp(`^${parts.map(escapeRegex).join('\\s+')}$`, 'i');
+};
+
+const generateUniqueProductSku = async (Product, productName = '', preferredSku = '') => {
+  const cleanedPreferred = String(preferredSku || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '-');
+  if (cleanedPreferred.length >= 2) {
+    const taken = await Product.exists({ sku: cleanedPreferred });
+    if (!taken) return cleanedPreferred;
+  }
+
+  const slug = String(productName || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '')
+    .slice(0, 6) || 'ITEM';
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const candidate = `QT-${slug}-${suffix}`;
+    // eslint-disable-next-line no-await-in-loop
+    const exists = await Product.exists({ sku: candidate });
+    if (!exists) return candidate;
+  }
+  return `QT-${slug}-${Date.now().toString(36).toUpperCase()}`;
+};
+
+const syncCustomItemsToCatalog = async (tenantModels, rawItems = [], actor) => {
+  const { Product } = tenantModels;
+  if (!Product || !Array.isArray(rawItems) || rawItems.length === 0) {
+    return { syncedItems: rawItems, addedProducts: [] };
+  }
+
+  const resolvedByName = new Map();
+  const addedProducts = [];
+  const syncedItems = [];
+
+  for (const rawItem of rawItems) {
+    const item = rawItem?.toObject ? rawItem.toObject() : { ...rawItem };
+    const cleanName = String(item.productName || '').trim().replace(/\s+/g, ' ');
+    const shouldAutoSave = !item.productId && item.saveToCatalog !== false && cleanName.length > 0;
+
+    if (!shouldAutoSave) {
+      syncedItems.push(item);
+      continue;
+    }
+
+    const cacheKey = cleanName.toLowerCase();
+    let matchedId = resolvedByName.get(cacheKey);
+
+    if (!matchedId) {
+      const exactRegex = buildExactProductNameRegex(cleanName);
+      // eslint-disable-next-line no-await-in-loop
+      const existing = exactRegex
+        ? await Product.findOne({ name: exactRegex, isActive: true }).select('_id').lean()
+        : null;
+
+      if (existing?._id) {
+        matchedId = existing._id;
+      } else {
+        // eslint-disable-next-line no-await-in-loop
+        const sku = await generateUniqueProductSku(Product, cleanName, item.sku);
+        // eslint-disable-next-line no-await-in-loop
+        const createdProduct = await Product.create({
+          name: cleanName,
+          sku,
+          hsnCode: String(item.hsnCode || '').trim(),
+          description: String(item.description || '').trim(),
+          subSections: Array.isArray(item.subSections) ? item.subSections : [],
+          unit: String(item.unit || 'Pcs').trim() || 'Pcs',
+          basePrice: Math.max(0, Number(item.unitPrice || 0)),
+          gstRate: Math.min(100, Math.max(0, Number(item.gstRate ?? 18))),
+          isActive: true,
+          createdBy: actor._id
+        });
+        matchedId = createdProduct._id;
+        addedProducts.push({
+          _id: createdProduct._id,
+          name: createdProduct.name,
+          sku: createdProduct.sku
+        });
+      }
+      resolvedByName.set(cacheKey, matchedId);
+    }
+
+    syncedItems.push({
+      ...item,
+      productId: matchedId
+    });
+  }
+
+  return { syncedItems, addedProducts };
+};
+
 export const listQuotations = async (tenantModels, query = {}, actor) => {
-  const { Quotation } = tenantModels;
+  const { Quotation, Lead } = tenantModels;
   const { page, limit, skip, sort } = parsePaginationParams(query);
 
   const filter = {};
   if (actor.role === ROLES.SALES_EMPLOYEE) {
-    filter.createdBy = actor._id;
+    const accessibleLeadIds = Lead
+      ? await Lead.find({ $or: buildAssigneeScopeOr(actor._id) }).distinct('_id')
+      : [];
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { createdBy: actor._id },
+        ...(accessibleLeadIds.length > 0 ? [{ leadId: { $in: accessibleLeadIds } }] : [])
+      ]
+    });
   } else if (query.createdBy) {
     filter.createdBy = query.createdBy;
   }
@@ -83,12 +199,15 @@ export const listQuotations = async (tenantModels, query = {}, actor) => {
   if (query.leadId) filter.leadId = query.leadId;
   if (query.search) {
     const regex = buildSearchRegex(query.search);
-    filter.$or = [
-      { quotationNumber: regex },
-      { customRefNo: regex },
-      { 'customerSnapshot.customerName': regex },
-      { 'customerSnapshot.mobileNumber': regex }
-    ];
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { quotationNumber: regex },
+        { customRefNo: regex },
+        { 'customerSnapshot.customerName': regex },
+        { 'customerSnapshot.mobileNumber': regex }
+      ]
+    });
   }
 
   const [items, total] = await Promise.all([
@@ -109,7 +228,7 @@ export const listQuotations = async (tenantModels, query = {}, actor) => {
 };
 
 export const getQuotationById = async (tenantModels, quotationId, actor) => {
-  const { Quotation } = tenantModels;
+  const { Quotation, Lead } = tenantModels;
   const quotation = await Quotation.findById(quotationId).lean();
   if (!quotation) {
     throw new ApiError(404, 'Quotation not found');
@@ -119,7 +238,16 @@ export const getQuotationById = async (tenantModels, quotationId, actor) => {
     actor.role === ROLES.SALES_EMPLOYEE &&
     String(quotation.createdBy) !== String(actor._id)
   ) {
-    throw new ApiError(403, 'Access denied to this quotation');
+    let allowedViaSharedLead = false;
+    if (quotation.leadId && Lead) {
+      const linkedLead = await Lead.findById(quotation.leadId)
+        .select('assignedTo assignedToIds')
+        .lean();
+      allowedViaSharedLead = hasAssigneeAccess(linkedLead, actor._id);
+    }
+    if (!allowedViaSharedLead) {
+      throw new ApiError(403, 'Access denied to this quotation');
+    }
   }
 
   const rootId = quotation.rootQuotationId || quotation._id;
@@ -181,8 +309,8 @@ export const createQuotation = async (tenantModels, payload, actor, activeCompan
     if (
       !customer &&
       actor.role === ROLES.SALES_EMPLOYEE &&
-      lead.assignedTo &&
-      String(lead.assignedTo) !== String(actor._id) &&
+      (lead.assignedTo || (Array.isArray(lead.assignedToIds) && lead.assignedToIds.length > 0)) &&
+      !hasAssigneeAccess(lead, actor._id) &&
       String(lead.createdBy) !== String(actor._id)
     ) {
       throw new ApiError(403, 'Access denied: lead is assigned to another employee');
@@ -197,13 +325,19 @@ export const createQuotation = async (tenantModels, payload, actor, activeCompan
     leadContact
   );
 
+  const { syncedItems, addedProducts } = await syncCustomItemsToCatalog(
+    tenantModels,
+    payload.items,
+    actor
+  );
+
   const resolvedShowDiscount =
     payload.showDiscount !== undefined
       ? Boolean(payload.showDiscount)
-      : payload.items.some((it) => Number(it.discountPercent || 0) > 0);
+      : syncedItems.some((it) => Number(it.discountPercent || 0) > 0);
   const sanitizedItems = resolvedShowDiscount
-    ? payload.items
-    : payload.items.map((it) => ({ ...it, discountPercent: 0 }));
+    ? syncedItems
+    : syncedItems.map((it) => ({ ...it, discountPercent: 0 }));
 
   const totals = calculateQuotationTotals({
     items: sanitizedItems,
@@ -306,7 +440,8 @@ export const createQuotation = async (tenantModels, payload, actor, activeCompan
       logoPath: payload.logoPath,
       headerImagePath: payload.headerImagePath,
       footerImagePath: payload.footerImagePath,
-      logoDisplay: payload.logoDisplay || parentQuote?.companySnapshot?.logoDisplay || 'logo'
+      logoDisplay: payload.logoDisplay || parentQuote?.companySnapshot?.logoDisplay || 'logo',
+      bankDetails: payload.bankDetails || parentQuote?.companySnapshot?.bankDetails
     }),
     customerSnapshot: mergedCustomerSnapshot,
     ...totals,
@@ -318,7 +453,16 @@ export const createQuotation = async (tenantModels, payload, actor, activeCompan
       activeCompany.defaultDeliveryTime ||
       '30-35 Days from the date of Advance Payment with Purchase Order or Written Confirmation.',
     termsAndConditions: payload.termsAndConditions ?? activeCompany.termsAndConditions ?? '',
+    closingNote: payload.closingNote ?? parentQuote?.closingNote ?? '',
     signatoryName: payload.signatoryName || actor.name || '',
+    signatoryPhone:
+      payload.signatoryPhone !== undefined
+        ? payload.signatoryPhone
+        : parentQuote?.signatoryPhone || activeCompany.phone || '',
+    signatoryEmail:
+      payload.signatoryEmail !== undefined
+        ? payload.signatoryEmail
+        : parentQuote?.signatoryEmail || activeCompany.email || '',
     status: payload.status || 'DRAFT',
     validUntil: payload.validUntil || null,
     notes: payload.notes || '',
@@ -342,7 +486,9 @@ export const createQuotation = async (tenantModels, payload, actor, activeCompan
     performedByName: actor.name
   });
 
-  return quotation;
+  const out = quotation.toObject();
+  out.autoAddedProducts = addedProducts;
+  return out;
 };
 
 export const updateQuotation = async (tenantModels, quotationId, payload, actor, activeCompany) => {
@@ -366,22 +512,30 @@ export const updateQuotation = async (tenantModels, quotationId, payload, actor,
     };
   }
 
+  let syncedPayloadItems = payload.items;
+  let addedProducts = [];
+  if (payload.items) {
+    const syncResult = await syncCustomItemsToCatalog(tenantModels, payload.items, actor);
+    syncedPayloadItems = syncResult.syncedItems;
+    addedProducts = syncResult.addedProducts;
+  }
+
   const resolvedShowDiscount =
     payload.showDiscount !== undefined
       ? Boolean(payload.showDiscount)
-      : payload.items
-        ? payload.items.some((it) => Number(it.discountPercent || 0) > 0)
+      : syncedPayloadItems
+        ? syncedPayloadItems.some((it) => Number(it.discountPercent || 0) > 0)
         : Boolean(quotation.showDiscount);
   quotation.showDiscount = resolvedShowDiscount;
 
   if (
-    payload.items ||
+    syncedPayloadItems ||
     payload.packingPercent !== undefined ||
     payload.packingAmount !== undefined ||
     payload.receivedAmount !== undefined ||
     payload.showDiscount !== undefined
   ) {
-    const rawItems = payload.items || quotation.items;
+    const rawItems = syncedPayloadItems || quotation.items;
     const sanitizedItems = resolvedShowDiscount
       ? rawItems
       : rawItems.map((it) => ({
@@ -401,13 +555,15 @@ export const updateQuotation = async (tenantModels, quotationId, payload, actor,
       logoPath: payload.logoPath ?? quotation.companySnapshot?.logoPath,
       headerImagePath: payload.headerImagePath ?? quotation.companySnapshot?.headerImagePath,
       footerImagePath: payload.footerImagePath ?? quotation.companySnapshot?.footerImagePath,
-      logoDisplay: payload.logoDisplay || quotation.companySnapshot?.logoDisplay || 'logo'
+      logoDisplay: payload.logoDisplay || quotation.companySnapshot?.logoDisplay || 'logo',
+      bankDetails: payload.bankDetails || quotation.companySnapshot?.bankDetails
     });
   } else if (
     payload.logoDisplay !== undefined ||
     payload.logoPath !== undefined ||
     payload.headerImagePath !== undefined ||
-    payload.footerImagePath !== undefined
+    payload.footerImagePath !== undefined ||
+    payload.bankDetails !== undefined
   ) {
     quotation.companySnapshot = {
       ...(quotation.companySnapshot?.toObject
@@ -420,6 +576,14 @@ export const updateQuotation = async (tenantModels, quotationId, payload, actor,
         : {}),
       ...(payload.footerImagePath !== undefined
         ? { footerImagePath: payload.footerImagePath }
+        : {}),
+      ...(payload.bankDetails !== undefined
+        ? {
+            bankDetails: {
+              ...(quotation.companySnapshot?.bankDetails || {}),
+              ...payload.bankDetails
+            }
+          }
         : {})
     };
   }
@@ -430,7 +594,10 @@ export const updateQuotation = async (tenantModels, quotationId, payload, actor,
   if (payload.paymentTerms !== undefined) quotation.paymentTerms = payload.paymentTerms;
   if (payload.deliveryTime !== undefined) quotation.deliveryTime = payload.deliveryTime;
   if (payload.termsAndConditions !== undefined) quotation.termsAndConditions = payload.termsAndConditions;
+  if (payload.closingNote !== undefined) quotation.closingNote = payload.closingNote;
   if (payload.signatoryName !== undefined) quotation.signatoryName = payload.signatoryName;
+  if (payload.signatoryPhone !== undefined) quotation.signatoryPhone = payload.signatoryPhone;
+  if (payload.signatoryEmail !== undefined) quotation.signatoryEmail = payload.signatoryEmail;
   if (payload.validUntil !== undefined) quotation.validUntil = payload.validUntil;
   if (payload.notes !== undefined) quotation.notes = payload.notes;
   if (payload.status !== undefined) {
@@ -449,7 +616,9 @@ export const updateQuotation = async (tenantModels, quotationId, payload, actor,
   }
 
   await quotation.save();
-  return quotation;
+  const out = quotation.toObject();
+  out.autoAddedProducts = addedProducts;
+  return out;
 };
 
 export const approveQuotation = async (tenantModels, quotationId, actor) => {

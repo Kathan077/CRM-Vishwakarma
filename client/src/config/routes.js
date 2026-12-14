@@ -36,6 +36,11 @@ export const ROUTES = Object.freeze({
   ORDERS_DETAIL: '/orders/:id',
   LABELS: '/labels',
   REPORTS: '/reports',
+  MASTERS_SOURCES: '/masters/sources-industry',
+  MASTERS_SPEC_PRESETS: '/masters/spec-presets',
+  MASTERS_PAYMENT_TERMS: '/masters/payment-terms',
+  MASTERS_BANK_CLOSING: '/masters/bank-closing',
+  MASTERS_WHATSAPP: '/masters/whatsapp',
   CHANGE_PASSWORD: '/change-password',
   UNAUTHORIZED: '/unauthorized'
 });

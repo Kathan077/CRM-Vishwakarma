@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   AlertCircle,
   CheckCircle2,
   Download,
-  QrCode,
-  RefreshCw,
+  FileDown,
   Smartphone,
   X
 } from 'lucide-react';
@@ -29,7 +27,6 @@ export default function PhoneSyncModal({
   const toast = useToast();
   const [mode, setMode] = useState(initialMode);
   const [syncData, setSyncData] = useState(null);
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [downloading, setDownloading] = useState(false);
@@ -40,12 +37,11 @@ export default function PhoneSyncModal({
     }
   }, [open, initialMode]);
 
-  const loadSyncLink = useCallback(async () => {
+  const loadSyncPreview = useCallback(async () => {
     if (!open) return;
     setLoading(true);
     setErrorMsg('');
     setSyncData(null);
-    setQrDataUrl('');
 
     try {
       const payload =
@@ -54,32 +50,18 @@ export default function PhoneSyncModal({
           : { mode };
       const data = await contactService.createPhoneSyncLink(payload);
       setSyncData(data);
-
-      const fullUrl = `${window.location.origin}${data.downloadPath}`;
-      const qr = await QRCode.toDataURL(fullUrl, {
-        width: 228,
-        margin: 1,
-        color: {
-          dark: '#0f172a',
-          light: '#ffffff'
-        }
-      });
-      setQrDataUrl(qr);
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || err.message || 'Unable to prepare phone sync.');
+      setErrorMsg(err.response?.data?.message || err.message || 'Unable to prepare contacts export.');
     } finally {
       setLoading(false);
     }
   }, [open, mode, contactIds]);
 
   useEffect(() => {
-    loadSyncLink();
-  }, [loadSyncLink]);
+    loadSyncPreview();
+  }, [loadSyncPreview]);
 
   if (!open) return null;
-
-  const isLocalhost =
-    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   const handleDirectDownload = async () => {
     setDownloading(true);
@@ -89,7 +71,7 @@ export default function PhoneSyncModal({
           ? { mode: 'selected', contactIds }
           : { mode };
       const filename = await contactService.downloadPhoneSyncVcfDirect(payload);
-      toast.success(`Downloaded ${filename} — tap it on your phone to save all contacts.`);
+      toast.success(`Downloaded ${filename} — open it on your phone to import all contacts.`);
       onSynced?.();
       onClose?.();
     } catch (err) {
@@ -97,11 +79,6 @@ export default function PhoneSyncModal({
     } finally {
       setDownloading(false);
     }
-  };
-
-  const handleDoneAfterScan = () => {
-    onSynced?.();
-    onClose?.();
   };
 
   return (
@@ -119,11 +96,11 @@ export default function PhoneSyncModal({
               <Smartphone size={18} />
             </span>
             <div>
-              <h3>Save Contacts to Phone (.vcf / QR)</h3>
+              <h3>Download Contacts to Phone (.vcf)</h3>
               <p>
                 {singleContactName
-                  ? `Saving ${singleContactName} (Name + Mobile)`
-                  : 'Bundle multiple contacts into one Phone Contacts import — zero duplicates.'}
+                  ? `Downloading ${singleContactName} (Name + Mobile) for Phone Contacts import`
+                  : 'Download one .vcf file and open it on your phone to import all contacts — zero duplicates.'}
               </p>
             </div>
           </div>
@@ -170,7 +147,7 @@ export default function PhoneSyncModal({
 
         {loading ? (
           <div className="psync-state-box">
-            <Loader label="Preparing multi-contact vCard & QR..." />
+            <Loader label="Preparing contacts vCard (.vcf)..." />
           </div>
         ) : errorMsg ? (
           /already synced/i.test(errorMsg) ? (
@@ -208,26 +185,23 @@ export default function PhoneSyncModal({
           )
         ) : (
           syncData && (
-            <div className="psync-body">
-              <div className="psync-qr-col">
-                {qrDataUrl && (
-                  <div className="psync-qr-frame">
-                    <img src={qrDataUrl} alt="Scan QR to save contacts to phone" />
-                  </div>
-                )}
-                <span className="psync-qr-caption">
-                  <QrCode size={13} />
-                  Scan with Phone Camera &rarr; Import All {syncData.count}{' '}
-                  {syncData.count === 1 ? 'Contact' : 'Contacts'}
-                </span>
-              </div>
-
+            <div className="psync-body is-single-col">
               <div className="psync-info-col">
                 <div className="psync-count-badge">
-                  <strong>
-                    {syncData.count} {syncData.count === 1 ? 'Contact' : 'Contacts'} Ready
-                  </strong>
-                  <span>Saves Name, Company &amp; Mobile Number</span>
+                  <div className="psync-count-row">
+                    <span className="psync-vcf-pill">
+                      <FileDown size={15} />
+                      .VCF
+                    </span>
+                    <div>
+                      <strong>
+                        {syncData.count} {syncData.count === 1 ? 'Contact' : 'Contacts'} Ready to Download
+                      </strong>
+                      <span>
+                        Download the .vcf file and tap it on your phone (Contacts app) to import Name, Company &amp; Mobile Number.
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="psync-preview-list">
@@ -241,18 +215,10 @@ export default function PhoneSyncModal({
                   ))}
                   {syncData.count > (syncData.previewContacts || []).length && (
                     <div className="psync-preview-more">
-                      +{syncData.count - syncData.previewContacts.length} more contacts bundled
+                      +{syncData.count - syncData.previewContacts.length} more contacts bundled in .vcf file
                     </div>
                   )}
                 </div>
-
-                {isLocalhost && (
-                  <div className="psync-localhost-note">
-                    Running on <code>localhost</code>: tap <strong>Download .vcf</strong> directly
-                    if opening on your phone, or open CRM via your Wi-Fi IP / live domain to scan
-                    this QR from a phone camera.
-                  </div>
-                )}
               </div>
             </div>
           )
@@ -261,10 +227,10 @@ export default function PhoneSyncModal({
         <div className="psync-footer">
           <Button
             variant="secondary"
-            icon={RefreshCw}
-            onClick={handleDoneAfterScan}
+            disabled={downloading}
+            onClick={() => !downloading && onClose?.()}
           >
-            Done / Refresh Status
+            Cancel
           </Button>
           {!errorMsg && syncData && (
             <Button

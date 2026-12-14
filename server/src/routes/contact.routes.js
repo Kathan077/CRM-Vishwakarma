@@ -32,6 +32,11 @@ router.post(
   requirePermission(MODULES.CONTACTS, ACTIONS.VIEW),
   contactController.checkPhoneDuplicate
 );
+router.post(
+  '/check-duplicate',
+  requirePermission(MODULES.CONTACTS, ACTIONS.VIEW),
+  contactController.checkContactDuplicates
+);
 router.get('/export', requirePermission(MODULES.CONTACTS, ACTIONS.VIEW), contactController.exportContactsCsv);
 router.post(
   '/phone-sync-link',

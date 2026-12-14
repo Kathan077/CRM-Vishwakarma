@@ -18,22 +18,28 @@ const parseDurationMs = (str) => {
   return num * multipliers[unit];
 };
 
-const signAccessToken = (user) => {
+const signAccessToken = (user, clientMode = 'web') => {
   return jwt.sign(
     {
       sub: String(user._id),
       loginId: user.loginId,
-      role: user.role
+      role: user.role,
+      clientMode
     },
     env.jwtAccessSecret,
     { expiresIn: env.jwtAccessExpiresIn }
   );
 };
 
-const createRefreshTokenRecord = async (user, ipAddress = '', userAgent = '') => {
+const createRefreshTokenRecord = async (
+  user,
+  ipAddress = '',
+  userAgent = '',
+  clientMode = 'web'
+) => {
   const { RefreshToken } = getMasterModels();
   const rawToken = jwt.sign(
-    { sub: String(user._id), jti: crypto.randomUUID() },
+    { sub: String(user._id), jti: crypto.randomUUID(), clientMode },
     env.jwtRefreshSecret,
     { expiresIn: env.jwtRefreshExpiresIn }
   );
@@ -63,7 +69,13 @@ const loadUserCompanies = async (user) => {
     .lean();
 };
 
-export const loginUser = async ({ loginId, password, ipAddress, userAgent }) => {
+export const loginUser = async ({
+  loginId,
+  password,
+  clientMode = 'web',
+  ipAddress,
+  userAgent
+}) => {
   const { User } = getMasterModels();
   const normalizedIdentifier = String(loginId || '').trim().toLowerCase();
   let user = await User.findOne({ loginId: normalizedIdentifier }).select('+passwordHash');
@@ -86,15 +98,17 @@ export const loginUser = async ({ loginId, password, ipAddress, userAgent }) => 
   const userObj = user.toObject();
   delete userObj.passwordHash;
 
+  const normalizedMode = clientMode === 'mobile-readonly' ? 'mobile-readonly' : 'web';
   const [accessToken, refreshToken, companies] = await Promise.all([
-    Promise.resolve(signAccessToken(userObj)),
-    createRefreshTokenRecord(userObj, ipAddress, userAgent),
+    Promise.resolve(signAccessToken(userObj, normalizedMode)),
+    createRefreshTokenRecord(userObj, ipAddress, userAgent, normalizedMode),
     loadUserCompanies(userObj)
   ]);
 
   return {
     accessToken,
     refreshToken,
+    clientMode: normalizedMode,
     user: {
       ...userObj,
       effectivePermissions: resolveEffectivePermissions(userObj)
@@ -127,12 +141,19 @@ export const refreshSession = async ({ refreshToken, ipAddress, userAgent }) => 
   stored.revokedAt = new Date();
   await stored.save();
 
-  const newAccessToken = signAccessToken(user);
-  const newRefreshToken = await createRefreshTokenRecord(user, ipAddress, userAgent);
+  const preservedMode = decoded.clientMode === 'mobile-readonly' ? 'mobile-readonly' : 'web';
+  const newAccessToken = signAccessToken(user, preservedMode);
+  const newRefreshToken = await createRefreshTokenRecord(
+    user,
+    ipAddress,
+    userAgent,
+    preservedMode
+  );
 
   return {
     accessToken: newAccessToken,
-    refreshToken: newRefreshToken
+    refreshToken: newRefreshToken,
+    clientMode: preservedMode
   };
 };
 

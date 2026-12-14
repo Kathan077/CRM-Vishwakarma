@@ -377,7 +377,14 @@
 .followup-group-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+}
+
+.followup-group-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .followup-group-title {
@@ -650,6 +657,90 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.followup-stage-selector-block {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 13px;
+  background: rgba(239, 246, 255, 0.72);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+}
+
+.followup-stage-selector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.followup-stage-selector-head strong {
+  color: #1d4ed8;
+}
+
+.followup-stage-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.followup-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(15, 53, 84, 0.13);
+  background: rgba(255, 255, 255, 0.88);
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.followup-stage-pill:hover {
+  border-color: rgba(37, 99, 235, 0.4);
+  color: #0f172a;
+}
+
+.followup-stage-pill.is-passed {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+
+.followup-stage-pill.is-selected {
+  background: linear-gradient(135deg, #0f3554 0%, #2563eb 100%);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.followup-stage-pill-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: rgba(15, 53, 84, 0.1);
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
+.followup-stage-pill.is-selected .followup-stage-pill-num {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
 }
 
 @media (max-width: 1040px) {
