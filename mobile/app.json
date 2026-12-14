@@ -37,6 +37,12 @@
     "plugins": [
       "expo-secure-store",
       "expo-sharing"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "122fe0ff-4836-4315-93f3-bbd14e571252"
+      }
+    },
+    "owner": "om-0"
   }
 }
