@@ -49,3 +49,9 @@
   background: linear-gradient(90deg, #0f3554 0%, #2563eb 100%);
   transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+@media (max-width: 540px) {
+  .emp-status-grid {
+    grid-template-columns: 1fr;
+  }
+}

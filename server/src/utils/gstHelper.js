@@ -5,6 +5,7 @@ const sanitizeSubSections = (subSections = []) =>
           heading: String(sec?.heading || '').trim(),
           specs: Array.isArray(sec?.specs)
             ? sec.specs
+                .filter((sp) => sp?.included !== false)
                 .map((sp) => ({
                   label: String(sp?.label || '').trim(),
                   value: String(sp?.value || '').trim()

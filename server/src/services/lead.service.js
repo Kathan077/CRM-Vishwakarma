@@ -164,8 +164,12 @@ export const listLeads = async (tenantModels, query = {}, actor) => {
 
   const [leads, total] = await Promise.all([
     Lead.find(filter)
-      .populate('labelIds', 'name color')
-      .populate('contactId', 'contactNumber companyName contactPerson address gstNumber city state')
+      .populate('labelIds', 'name color scope')
+      .populate({
+        path: 'contactId',
+        select: 'contactNumber companyName contactPerson address gstNumber city state labelIds',
+        populate: { path: 'labelIds', select: 'name color scope' }
+      })
       .sort(sort)
       .skip(skip)
       .limit(limit)
@@ -205,12 +209,14 @@ export const getLeadPipeline = async (tenantModels, query = {}, actor) => {
 export const getLeadById = async (tenantModels, leadId, actor) => {
   const { Lead, LeadActivity, FollowUp } = tenantModels;
   const lead = await Lead.findById(leadId)
-    .populate('labelIds', 'name color description')
+    .populate('labelIds', 'name color description scope')
     .populate('customerId', 'customerName contactPerson mobileNumber gstNumber')
-    .populate(
-      'contactId',
-      'contactNumber companyName contactPerson designation mobileNumber mobileNumbers additionalContacts email address factoryAddress sameAsCompanyAddress city state country industryType website gstNumber sourceDetails status'
-    )
+    .populate({
+      path: 'contactId',
+      select:
+        'contactNumber companyName contactPerson designation mobileNumber mobileNumbers additionalContacts email address factoryAddress sameAsCompanyAddress city state country industryType website gstNumber sourceDetails status labelIds',
+      populate: { path: 'labelIds', select: 'name color scope' }
+    })
     .lean();
 
   if (!lead) {
@@ -268,10 +274,7 @@ export const createLead = async (tenantModels, payload, actor, activeCompany) =>
   const resolvedIndustryType = sourceContact
     ? sourceContact.industryType || payload.industryType || ''
     : payload.industryType || '';
-  const resolvedLabelIds =
-    Array.isArray(payload.labelIds) && payload.labelIds.length > 0
-      ? payload.labelIds
-      : sourceContact?.labelIds || [];
+  const resolvedLabelIds = Array.isArray(payload.labelIds) ? payload.labelIds : [];
 
   let assignedTo = payload.assignedTo || null;
   let assignedToIds = [];

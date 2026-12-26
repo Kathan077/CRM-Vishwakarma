@@ -47,3 +47,15 @@
   font-weight: 600;
 }
 
+
+@media (max-width: 768px) {
+  .crm-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .crm-table th,
+  .crm-table td {
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+}

@@ -139,11 +139,12 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 960px;
+  min-width: 780px;
 }
 
-.contacts-table thead th {
-  padding: 14px 18px;
+table.contacts-table thead th {
+  padding: 12px 12px;
+  text-align: left !important;
   font-family: var(--font-display);
   font-size: 0.71rem;
   font-weight: 800;
@@ -155,10 +156,57 @@
   white-space: nowrap;
 }
 
-.contacts-table tbody td {
-  padding: 15px 18px;
+table.contacts-table tbody td {
+  padding: 13px 12px;
+  text-align: left !important;
   border-bottom: 1px solid rgba(15, 53, 84, 0.06);
   vertical-align: middle;
+}
+
+table.contacts-table thead th.contacts-col-check,
+table.contacts-table tbody td.contacts-col-check {
+  width: 38px;
+  padding-left: 14px;
+  padding-right: 6px;
+}
+
+table.contacts-table thead th:nth-child(2),
+table.contacts-table tbody td:nth-child(2) {
+  width: 34%;
+  min-width: 280px;
+  max-width: none;
+}
+
+table.contacts-table thead th:nth-child(3),
+table.contacts-table tbody td:nth-child(3) {
+  width: 24%;
+  min-width: 190px;
+}
+
+table.contacts-table thead th:nth-child(4),
+table.contacts-table tbody td:nth-child(4) {
+  width: 12%;
+}
+
+table.contacts-table thead th:nth-child(5),
+table.contacts-table tbody td:nth-child(5) {
+  width: 13%;
+}
+
+table.contacts-table thead th:nth-child(6),
+table.contacts-table tbody td:nth-child(6) {
+  width: 12%;
+}
+
+table.contacts-table thead th.contacts-col-actions,
+table.contacts-table tbody td.contacts-col-actions,
+.contacts-col-actions {
+  width: 1%;
+  min-width: 96px;
+  padding-left: 8px;
+  padding-right: 14px;
+  text-align: right !important;
+  white-space: nowrap;
 }
 
 .contacts-table tbody tr {
@@ -263,6 +311,7 @@
 .contact-info-cell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
 }
 
@@ -287,6 +336,7 @@
 .contact-tags-cell {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 5px;
   max-width: 190px;
@@ -394,7 +444,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 2px;
+}
+
+.contact-to-lead-btn {
+  color: #1d4ed8;
+}
+
+.contact-to-lead-btn:hover {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1e40af;
 }
 
 .contact-delete-btn {
@@ -557,3 +616,18 @@
   }
 }
 
+
+@media (max-width: 640px) {
+  .contacts-toolbar-search {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .contacts-toolbar-divider {
+    display: none;
+  }
+
+  .contacts-toolbar-filters {
+    width: 100%;
+  }
+}

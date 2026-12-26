@@ -937,7 +937,7 @@ test('4. All Tenant CRUD, Pipeline, FollowUps, Quotations, Orders, Dashboards & 
     ? revPdfRes.body.toString('latin1')
     : String(revPdfRes.text || '');
   const pdfPageCount = (pdfRaw.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
-  assert.equal(pdfPageCount, 2);
+  assert.equal(pdfPageCount, 3);
 
   // Create Balance PI (/BAL) with showDiscount=false and Advance Received=500
   const balQuoteRes = await request(app)

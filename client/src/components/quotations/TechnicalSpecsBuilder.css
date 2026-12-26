@@ -187,9 +187,28 @@
 
 .tsb-spec-row {
   display: grid;
-  grid-template-columns: minmax(140px, 0.9fr) minmax(0, 1.3fr) 30px;
+  grid-template-columns: 18px minmax(140px, 0.9fr) minmax(0, 1.3fr) 30px;
   gap: 7px;
   align-items: center;
+}
+
+.tsb-spec-row.is-excluded {
+  opacity: 0.5;
+}
+
+.tsb-spec-check {
+  width: 16px;
+  height: 16px;
+  accent-color: #1d4ed8;
+  cursor: pointer;
+  margin: 0;
+}
+
+.tsb-dual-value {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
 }
 
 .tsb-spec-input {
@@ -255,3 +274,53 @@
   }
 }
 
+
+.tsb-component-select {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  background: rgba(239, 246, 255, 0.9);
+  color: #1d4ed8;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tsb-collapse-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(15, 53, 84, 0.06);
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tsb-group-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  background: rgba(15, 53, 84, 0.06);
+  padding: 2px 7px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.tsb-spec-label-badge {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(241, 245, 249, 0.9);
+  border: 1px solid rgba(15, 53, 84, 0.08);
+  color: #0f172a;
+  font-size: 0.76rem;
+  font-weight: 600;
+}

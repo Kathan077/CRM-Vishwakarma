@@ -6,7 +6,6 @@ import {
   Briefcase,
   Building2,
   Calendar,
-  Check,
   Factory,
   FileBadge2,
   Globe,
@@ -17,6 +16,7 @@ import {
   Plus,
   Route as RouteIcon,
   Save,
+  Tag,
   Trash2,
   User,
   UserCheck,
@@ -53,7 +53,7 @@ import { assignmentRuleService } from '../../services/assignmentRuleService.js';
 import { contactService } from '../../services/contactService.js';
 import { labelService } from '../../services/labelService.js';
 import { userService } from '../../services/userService.js';
-import { getInitials } from '../../utils/formatters.js';
+import { formatDate, getInitials } from '../../utils/formatters.js';
 import { isValidEmail, isValidGstin } from '../../utils/validators.js';
 import './ContactFormPage.css';
 
@@ -76,7 +76,7 @@ const createEmptyAdditionalPerson = () => ({
 const INITIAL_FORM = {
   contactNumber: '',
   creationDate: todayIsoDate(),
-  sourceDetails: ['Direct'],
+  sourceDetails: 'Direct',
   enteredBy: '',
   companyName: '',
   contactPerson: '',
@@ -91,7 +91,7 @@ const INITIAL_FORM = {
   city: '',
   state: '',
   country: 'India',
-  industryType: '',
+  industryTypes: [],
   gstNumber: '',
   assignedTo: '',
   labelIds: [],
@@ -150,7 +150,7 @@ export default function ContactFormPage() {
       setNameDupWarnings({ companyName: '', contactPerson: '' });
       try {
         const [labelList, employeeList, masterOpts, contactData] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'CONTACT' }).catch(() => []),
           canAssign || canPickEnteredBy
             ? userService.listCompanyEmployees(activeCompany._id).catch(() => [])
             : Promise.resolve([]),
@@ -193,20 +193,31 @@ export default function ContactFormPage() {
               }))
             : [];
 
-          const resolvedSources =
-            Array.isArray(contactData.sourceDetails) && contactData.sourceDetails.length > 0
-              ? contactData.sourceDetails
-              : [contactData.source || 'Direct'];
+          const resolvedSource =
+            (Array.isArray(contactData.sourceDetails) && contactData.sourceDetails.length > 0
+              ? contactData.sourceDetails[0]
+              : contactData.source) || 'Direct';
 
           initialWasAutoRef.current = contactData.assignmentMode === 'AUTO';
           assigneeDirtyRef.current = false;
 
+          const resolvedIndustries =
+            Array.isArray(contactData.industryTypes) && contactData.industryTypes.length > 0
+              ? contactData.industryTypes
+              : contactData.industryType
+                ? contactData.industryType
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                : [];
+
           setForm({
             contactNumber: contactData.contactNumber || '',
-            creationDate: contactData.creationDate
-              ? new Date(contactData.creationDate).toISOString().slice(0, 10)
-              : todayIsoDate(),
-            sourceDetails: resolvedSources,
+            creationDate:
+              contactData.creationDate || contactData.createdAt
+                ? new Date(contactData.creationDate || contactData.createdAt).toISOString().slice(0, 10)
+                : todayIsoDate(),
+            sourceDetails: resolvedSource,
             enteredBy: contactData.enteredBy
               ? String(contactData.enteredBy)
               : contactData.createdBy
@@ -227,7 +238,7 @@ export default function ContactFormPage() {
             city: contactData.city || '',
             state: contactData.state || '',
             country: contactData.country || 'India',
-            industryType: contactData.industryType || '',
+            industryTypes: resolvedIndustries,
             gstNumber: contactData.gstNumber || '',
             assignedTo:
               contactData.assignmentMode === 'AUTO'
@@ -322,17 +333,6 @@ export default function ContactFormPage() {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: '' }));
   };
 
-  // Multi-select Source of Contact Details
-  const toggleSourceTag = (src) => {
-    setForm((prev) => {
-      const exists = prev.sourceDetails.includes(src);
-      const next = exists
-        ? prev.sourceDetails.filter((item) => item !== src)
-        : [...prev.sourceDetails, src];
-      return { ...prev, sourceDetails: next };
-    });
-  };
-
   const handleAddCustomSource = async () => {
     const clean = newSourceInput.trim();
     if (!clean) return;
@@ -342,12 +342,7 @@ export default function ContactFormPage() {
       setSourceOptions((prev) =>
         prev.some((s) => s.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean].sort()
       );
-      setForm((prev) => ({
-        ...prev,
-        sourceDetails: prev.sourceDetails.includes(clean)
-          ? prev.sourceDetails
-          : [...prev.sourceDetails, clean]
-      }));
+      setForm((prev) => ({ ...prev, sourceDetails: clean }));
       setNewSourceInput('');
       toast.success(`Added "${clean}" to Source dropdown.`);
     } catch (err) {
@@ -355,6 +350,26 @@ export default function ContactFormPage() {
     } finally {
       setAddingSource(false);
     }
+  };
+
+  const handleSelectIndustry = (e) => {
+    const val = String(e?.target?.value || '').trim();
+    if (!val) return;
+    setForm((prev) => ({
+      ...prev,
+      industryTypes: prev.industryTypes.some(
+        (item) => item.toLowerCase() === val.toLowerCase()
+      )
+        ? prev.industryTypes
+        : [...prev.industryTypes, val]
+    }));
+  };
+
+  const handleRemoveIndustry = (target) => {
+    setForm((prev) => ({
+      ...prev,
+      industryTypes: prev.industryTypes.filter((item) => item !== target)
+    }));
   };
 
   const handleAddCustomIndustry = async () => {
@@ -366,7 +381,14 @@ export default function ContactFormPage() {
       setIndustryOptions((prev) =>
         prev.some((s) => s.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean].sort()
       );
-      setForm((prev) => ({ ...prev, industryType: clean }));
+      setForm((prev) => ({
+        ...prev,
+        industryTypes: prev.industryTypes.some(
+          (item) => item.toLowerCase() === clean.toLowerCase()
+        )
+          ? prev.industryTypes
+          : [...prev.industryTypes, clean]
+      }));
       setNewIndustryInput('');
       toast.success(`Added "${clean}" to Industry Type dropdown.`);
     } catch (err) {
@@ -677,12 +699,13 @@ export default function ContactFormPage() {
           .filter((m) => m.number.length > 0)
       }));
 
+    const selectedSource = String(form.sourceDetails || '').trim() || 'Direct';
+
     setSaving(true);
     try {
       const payload = {
-        creationDate: form.creationDate || todayIsoDate(),
-        sourceDetails: form.sourceDetails.length > 0 ? form.sourceDetails : ['Direct'],
-        source: form.sourceDetails[0] || 'Direct',
+        sourceDetails: [selectedSource],
+        source: selectedSource,
         enteredBy: canPickEnteredBy ? form.enteredBy || actor?._id : actor?._id,
         companyName: form.companyName.trim(),
         contactPerson: form.contactPerson.trim(),
@@ -699,7 +722,8 @@ export default function ContactFormPage() {
         city: form.city.trim(),
         state: form.state.trim(),
         country: form.country.trim() || 'India',
-        industryType: form.industryType.trim(),
+        industryTypes: form.industryTypes,
+        industryType: form.industryTypes.join(', '),
         gstNumber: form.gstNumber.trim().toUpperCase(),
         labelIds: form.labelIds,
         notes: form.notes.trim()
@@ -746,8 +770,12 @@ export default function ContactFormPage() {
     return base;
   }, [employees, actor?._id, actor?.name]);
 
-  const combinedSources = useMemo(() => {
-    return [...new Set([...sourceOptions, ...form.sourceDetails])].filter(Boolean);
+  const sourceDropdownOptions = useMemo(() => {
+    const list = [...sourceOptions];
+    if (form.sourceDetails && !list.includes(form.sourceDetails)) {
+      list.unshift(form.sourceDetails);
+    }
+    return list;
   }, [sourceOptions, form.sourceDetails]);
 
   const cityDropdownOptions = useMemo(() => {
@@ -775,12 +803,9 @@ export default function ContactFormPage() {
   }, [form.country]);
 
   const industryDropdownOptions = useMemo(() => {
-    const list = [...industryOptions];
-    if (form.industryType && !list.includes(form.industryType)) {
-      list.unshift(form.industryType);
-    }
-    return list;
-  }, [industryOptions, form.industryType]);
+    const selectedSet = new Set(form.industryTypes.map((item) => item.toLowerCase()));
+    return industryOptions.filter((opt) => !selectedSet.has(opt.toLowerCase()));
+  }, [industryOptions, form.industryTypes]);
 
   const selectedLabelObjects = useMemo(() => {
     const idSet = new Set(form.labelIds.map(String));
@@ -884,38 +909,29 @@ export default function ContactFormPage() {
                 </div>
               </FormField>
 
-              <FormInput
-                name="creationDate"
-                label="Creation Date"
-                icon={Calendar}
-                type="date"
-                value={form.creationDate}
-                onChange={handleField('creationDate')}
-              />
+              <FormField label="Creation Date" htmlFor="contact-creation-date">
+                <div id="contact-creation-date" className="contact-auto-no-shell">
+                  <span className="contact-auto-no-icon" aria-hidden="true">
+                    <Calendar size={15} />
+                  </span>
+                  <strong className="contact-auto-no-val">
+                    {formatDate(form.creationDate) || form.creationDate}
+                  </strong>
+                </div>
+              </FormField>
             </div>
 
-            <div className="contact-multi-source-field">
-              <label className="contact-field-lbl">
-                Source of Contact Details <span className="contact-lbl-hint">(Multiple Selection)</span>
-              </label>
-
-              <div className="contact-source-chips">
-                {combinedSources.map((src) => {
-                  const selected = form.sourceDetails.includes(src);
-                  return (
-                    <button
-                      key={src}
-                      type="button"
-                      className={`contact-source-chip ${selected ? 'is-selected' : ''}`}
-                      onClick={() => toggleSourceTag(src)}
-                    >
-                      {selected && <Check size={12} />}
-                      <span>{src}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
+            <div className="contact-industry-wrap">
+              <FormSelect
+                name="sourceDetails"
+                label="Source of Contact Details"
+                icon={Tag}
+                value={form.sourceDetails}
+                onChange={handleField('sourceDetails')}
+                options={sourceDropdownOptions}
+                placeholder="Select source of contact..."
+                allowCustom
+              />
               <div className="contact-inline-add-row">
                 <input
                   type="text"
@@ -927,7 +943,7 @@ export default function ContactFormPage() {
                       handleAddCustomSource();
                     }
                   }}
-                  placeholder="Add new source (e.g. Mumbai Exhibition, Tamil Nadu)..."
+                  placeholder="Add custom source (e.g. Mumbai Exhibition, Tamil Nadu)..."
                   className="contact-inline-input"
                 />
                 <Button
@@ -939,7 +955,7 @@ export default function ContactFormPage() {
                   className="contact-inline-btn"
                   onClick={handleAddCustomSource}
                 >
-                  Add Source
+                  Save to Dropdown
                 </Button>
               </div>
             </div>
@@ -966,15 +982,32 @@ export default function ContactFormPage() {
 
             <div className="contact-industry-wrap">
               <FormSelect
-                name="industryType"
-                label="Industry Type"
+                name="industryTypes"
+                label="Industry Type (Multiple Selection)"
                 icon={Factory}
-                value={form.industryType}
-                onChange={handleField('industryType')}
+                value=""
+                onChange={handleSelectIndustry}
                 options={industryDropdownOptions}
-                placeholder="Select industry type..."
+                placeholder="Select industry type to add..."
                 allowCustom
               />
+              {form.industryTypes.length > 0 && (
+                <div className="contact-selected-chips" aria-label="Selected industry types">
+                  {form.industryTypes.map((ind) => (
+                    <span key={ind} className="contact-selected-chip">
+                      <span>{ind}</span>
+                      <button
+                        type="button"
+                        className="contact-selected-chip-remove"
+                        onClick={() => handleRemoveIndustry(ind)}
+                        aria-label={`Remove ${ind}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="contact-inline-add-row">
                 <input
                   type="text"
@@ -1529,19 +1562,17 @@ export default function ContactFormPage() {
                 <h3 className="contact-preview-company">
                   {form.companyName || 'Company Name'}
                 </h3>
-                {form.industryType && (
-                  <p className="contact-preview-industry">{form.industryType}</p>
+                {form.industryTypes.length > 0 && (
+                  <p className="contact-preview-industry">{form.industryTypes.join(', ')}</p>
                 )}
               </div>
             </div>
 
-            {form.sourceDetails.length > 0 && (
+            {form.sourceDetails && (
               <div className="contact-preview-sources">
-                {form.sourceDetails.map((src) => (
-                  <span key={src} className="contact-preview-source-pill">
-                    {src}
-                  </span>
-                ))}
+                <span className="contact-preview-source-pill">
+                  {form.sourceDetails}
+                </span>
               </div>
             )}
 

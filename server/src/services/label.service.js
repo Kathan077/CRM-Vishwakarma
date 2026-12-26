@@ -6,6 +6,18 @@ export const listLabels = async (tenantModels, query = {}) => {
   if (query.includeInactive !== 'true') {
     filter.isActive = true;
   }
+  if (query.scope) {
+    const scope = String(query.scope).toUpperCase();
+    if (scope === 'CONTACT') {
+      filter.$or = [
+        { scope: { $in: ['CONTACT', 'ALL'] } },
+        { scope: { $exists: false } },
+        { scope: null }
+      ];
+    } else if (scope !== 'ALL') {
+      filter.scope = { $in: [scope, 'ALL'] };
+    }
+  }
   return CustomLabel.find(filter).sort({ name: 1 }).lean();
 };
 

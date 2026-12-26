@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   CalendarClock,
+  ChevronDown,
   List,
   MapPin,
   Phone,
@@ -43,7 +44,12 @@ export default function LeadPipelinePage() {
   const [employees, setEmployees] = useState([]);
   const [assignedFilter, setAssignedFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [expandedStage, setExpandedStage] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const toggleStage = (stage) => {
+    setExpandedStage((prev) => (prev === stage ? null : stage));
+  };
 
   useEffect(() => {
     if (isAllCompaniesMode || !activeCompany?._id || isSalesEmployee) {
@@ -178,113 +184,135 @@ export default function LeadPipelinePage() {
 
           {loading ? (
             <div className="pipeline-loader-card">
-              <Loader label="Loading 9-stage Kanban board..." />
+              <Loader label="Loading 9-stage pipeline..." />
             </div>
           ) : (
-            <div className="pipeline-board-scroll">
-              <div className="pipeline-board">
-                {LEAD_STATUSES.map((stage) => {
-                  const stageLeads = filteredPipeline[stage] || [];
-                  const stageColor = LEAD_STATUS_COLORS[stage] || '#2563EB';
+            <div className="pipeline-accordion">
+              {LEAD_STATUSES.map((stage) => {
+                const stageLeads = filteredPipeline[stage] || [];
+                const stageColor = LEAD_STATUS_COLORS[stage] || '#2563EB';
+                const isExpanded = expandedStage === stage;
 
-                  return (
-                    <section key={stage} className="pipeline-column">
-                      <header className="pipeline-col-header">
-                        <div className="pipeline-col-title-wrap">
-                          <span
-                            className="pipeline-col-dot"
-                            style={{ backgroundColor: stageColor }}
-                          />
-                          <h3>{stage}</h3>
-                        </div>
-                        <span className="pipeline-col-count">{stageLeads.length}</span>
-                      </header>
+                return (
+                  <section
+                    key={stage}
+                    className={`pipeline-stage-panel ${isExpanded ? 'is-expanded' : ''}`}
+                    style={{ '--stage-accent': stageColor }}
+                  >
+                    <button
+                      type="button"
+                      className="pipeline-stage-trigger"
+                      onClick={() => toggleStage(stage)}
+                      aria-expanded={isExpanded}
+                    >
+                      <div className="pipeline-col-title-wrap">
+                        <span
+                          className="pipeline-col-dot"
+                          style={{ backgroundColor: stageColor }}
+                        />
+                        <h3>{stage}</h3>
+                      </div>
 
-                      <div className="pipeline-col-cards">
+                      <div className="pipeline-stage-right">
+                        <span
+                          className={`pipeline-col-count ${
+                            stageLeads.length > 0 ? 'has-leads' : ''
+                          }`}
+                        >
+                          {stageLeads.length}
+                        </span>
+                        <ChevronDown size={17} className="pipeline-stage-chevron" />
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="pipeline-stage-body">
                         {stageLeads.length === 0 ? (
                           <div className="pipeline-col-empty">No leads in {stage}</div>
                         ) : (
-                          stageLeads.map((lead) => (
-                            <article key={lead._id} className="pipeline-card">
-                              <div className="pipeline-card-top">
-                                <span className="pipeline-card-code">{lead.leadNumber}</span>
-                                {lead.assignmentMode === 'AUTO' && (
-                                  <span className="pipeline-card-auto" title="Geo Auto-Assigned">
-                                    <Route size={10} />
-                                    AUTO
-                                  </span>
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                className="pipeline-card-title"
-                                onClick={() => navigate(`/leads/${lead._id}`)}
-                              >
-                                {lead.customerOrCompanyName}
-                              </button>
-                              <p className="pipeline-card-contact">{lead.contactPerson}</p>
-
-                              <div className="pipeline-card-meta">
-                                <span>
-                                  <Phone size={12} />
-                                  {lead.mobileNumber}
-                                </span>
-                                <span>
-                                  <MapPin size={12} />
-                                  {lead.city}, {lead.state}
-                                </span>
-                              </div>
-
-                              {Array.isArray(lead.labelIds) && lead.labelIds.length > 0 && (
-                                <div className="pipeline-card-labels">
-                                  {lead.labelIds.slice(0, 2).map((lbl) => (
-                                    <LabelTag
-                                      key={lbl._id}
-                                      name={lbl.name}
-                                      color={lbl.color}
-                                      size="sm"
-                                    />
-                                  ))}
+                          <div className="pipeline-stage-leads-grid">
+                            {stageLeads.map((lead) => (
+                              <article key={lead._id} className="pipeline-card">
+                                <div className="pipeline-card-top">
+                                  <span className="pipeline-card-code">{lead.leadNumber}</span>
+                                  {lead.assignmentMode === 'AUTO' && (
+                                    <span className="pipeline-card-auto" title="Geo Auto-Assigned">
+                                      <Route size={10} />
+                                      AUTO
+                                    </span>
+                                  )}
                                 </div>
-                              )}
 
-                              <div className="pipeline-card-footer">
-                                <span
-                                  className="pipeline-card-exec"
-                                  title={formatAssigneesSummary(lead, { full: true })}
+                                <button
+                                  type="button"
+                                  className="pipeline-card-title"
+                                  onClick={() => navigate(`/leads/${lead._id}`)}
                                 >
-                                  {formatAssigneesSummary(lead)}
-                                </span>
-                                <div className="pipeline-card-actions">
-                                  <button
-                                    type="button"
-                                    className="pipeline-open-lead-btn is-followup"
-                                    onClick={() => navigate(`/follow-ups?leadId=${lead._id}`)}
-                                    title="Open in Follow-ups to update stage"
-                                  >
-                                    <CalendarClock size={12} />
-                                    <span>Follow-up</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="pipeline-open-lead-btn"
-                                    onClick={() => navigate(`/leads/${lead._id}`)}
-                                    title="View Lead details"
-                                  >
-                                    <span>View</span>
-                                    <ArrowUpRight size={12} />
-                                  </button>
+                                  {lead.customerOrCompanyName}
+                                </button>
+                                <p className="pipeline-card-contact">{lead.contactPerson}</p>
+
+                                <div className="pipeline-card-meta">
+                                  <span>
+                                    <Phone size={12} />
+                                    {lead.mobileNumber}
+                                  </span>
+                                  <span>
+                                    <MapPin size={12} />
+                                    {lead.city}, {lead.state}
+                                  </span>
                                 </div>
-                              </div>
-                            </article>
-                          ))
+
+                                {Array.isArray(lead.labelIds) && lead.labelIds.length > 0 && (
+                                  <div className="pipeline-card-labels">
+                                    {lead.labelIds.slice(0, 2).map((lbl) => (
+                                      <LabelTag
+                                        key={lbl._id}
+                                        name={lbl.name}
+                                        color={lbl.color}
+                                        size="sm"
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="pipeline-card-footer">
+                                  <span
+                                    className="pipeline-card-exec"
+                                    title={formatAssigneesSummary(lead, { full: true })}
+                                  >
+                                    {formatAssigneesSummary(lead)}
+                                  </span>
+                                  <div className="pipeline-card-actions">
+                                    <button
+                                      type="button"
+                                      className="pipeline-open-lead-btn is-followup"
+                                      onClick={() => navigate(`/follow-ups?leadId=${lead._id}`)}
+                                      title="Open in Follow-ups to update stage"
+                                    >
+                                      <CalendarClock size={12} />
+                                      <span>Follow-up</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="pipeline-open-lead-btn"
+                                      onClick={() => navigate(`/leads/${lead._id}`)}
+                                      title="View Lead details"
+                                    >
+                                      <span>View</span>
+                                      <ArrowUpRight size={12} />
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                            ))}
+                          </div>
                         )}
                       </div>
-                    </section>
-                  );
-                })}
-              </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
         </>

@@ -274,6 +274,15 @@ export default function LeadDetailPage() {
                 Industry: {lead.industryType || lead.contactId?.industryType}
               </span>
             )}
+            {Array.isArray(lead.contactId?.labelIds) &&
+              lead.contactId.labelIds.map((lbl) => (
+                <LabelTag
+                  key={`contact-lbl-${lbl._id}`}
+                  name={lbl.name}
+                  color={lbl.color}
+                  size="sm"
+                />
+              ))}
           </div>
 
           <div className="lead-hero-owner">

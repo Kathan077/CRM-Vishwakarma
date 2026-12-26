@@ -16,6 +16,7 @@ import {
   Plus,
   Route as RouteIcon,
   Save,
+  Tag,
   User,
   UserCheck
 } from 'lucide-react';
@@ -104,10 +105,7 @@ function buildLeadFieldsFromContact(contact, canAssign, actorId = '') {
     state: contact.state || '',
     city: contact.city || '',
     industryType: contact.industryType || '',
-    assignedTo: canAssign ? contactAssignee : contactAssignee || String(actorId || ''),
-    labelIds: Array.isArray(contact.labelIds)
-      ? contact.labelIds.map((l) => String(l._id || l))
-      : []
+    assignedTo: canAssign ? contactAssignee : contactAssignee || String(actorId || '')
   };
 }
 
@@ -163,7 +161,7 @@ export default function LeadFormPage() {
           preloadedContact,
           leadData
         ] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'LEAD' }).catch(() => []),
           canAssign || canPickEnteredBy
             ? userService.listCompanyEmployees(activeCompany._id).catch(() => [])
             : Promise.resolve([]),
@@ -749,6 +747,23 @@ export default function LeadFormPage() {
                         <Briefcase size={13} /> Address
                       </span>
                       <strong>{linkedContact?.address || form.address}</strong>
+                    </div>
+                  )}
+                  {Array.isArray(linkedContact?.labelIds) && linkedContact.labelIds.length > 0 && (
+                    <div className="lead-readonly-wide">
+                      <span>
+                        <Tag size={13} /> Contact Labels
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
+                        {linkedContact.labelIds.map((lbl) => (
+                          <LabelTag
+                            key={lbl._id}
+                            name={lbl.name}
+                            color={lbl.color}
+                            size="sm"
+                          />
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>

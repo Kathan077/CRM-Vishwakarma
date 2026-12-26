@@ -167,6 +167,45 @@
   box-shadow: 0 6px 14px -6px rgba(37, 99, 235, 0.52);
 }
 
+.contact-selected-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.contact-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.1);
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  color: #1d4ed8;
+  font-family: var(--font-display);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.contact-selected-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.contact-selected-chip-remove:hover {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
 .contact-inline-add-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

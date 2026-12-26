@@ -313,157 +313,211 @@ export const generateQuotationPdf = async (quotationDoc) => {
     const totalColIdx = showDiscount ? 5 : 4;
 
     const headerH = 26;
-    drawBox(colX[0], y, colSrW, headerH, '#FFFFFF');
-    drawBox(colX[1], y, colDescW, headerH, '#FFFFFF');
-    drawBox(colX[2], y, colQtyW, headerH, '#FFFFFF');
-    drawBox(colX[3], y, colRateW, headerH, '#FFFFFF');
-    if (showDiscount) {
-      drawBox(colX[4], y, colDiscW, headerH, '#FFFFFF');
-    }
-    drawBox(colX[totalColIdx], y, colTotalW, headerH, '#FFFFFF');
+    const drawItemsTableHeader = () => {
+      drawBox(colX[0], y, colSrW, headerH, '#FFFFFF');
+      drawBox(colX[1], y, colDescW, headerH, '#FFFFFF');
+      drawBox(colX[2], y, colQtyW, headerH, '#FFFFFF');
+      drawBox(colX[3], y, colRateW, headerH, '#FFFFFF');
+      if (showDiscount) {
+        drawBox(colX[4], y, colDiscW, headerH, '#FFFFFF');
+      }
+      drawBox(colX[totalColIdx], y, colTotalW, headerH, '#FFFFFF');
 
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#000000');
-    doc.text('Sr.\nNo.', colX[0] + 2, y + 3, { width: colSrW - 4, align: 'center' });
-    doc.text('Description of Item', colX[1] + 4, y + 8, { width: colDescW - 8, align: 'center' });
-    doc.text('Qty', colX[2] + 2, y + 8, { width: colQtyW - 4, align: 'center' });
-    doc.text('Unit Amount\nin INR', colX[3] + 2, y + 3, { width: colRateW - 4, align: 'center' });
-    if (showDiscount) {
-      doc.text('Disc %', colX[4] + 2, y + 8, { width: colDiscW - 4, align: 'center' });
-    }
-    doc.text('Total Amount\nin INR', colX[totalColIdx] + 2, y + 3, { width: colTotalW - 4, align: 'center' });
-    y += headerH;
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#000000');
+      doc.text('Sr.\nNo.', colX[0] + 2, y + 3, { width: colSrW - 4, align: 'center' });
+      doc.text('Description of Item', colX[1] + 4, y + 8, { width: colDescW - 8, align: 'center' });
+      doc.text('Qty', colX[2] + 2, y + 8, { width: colQtyW - 4, align: 'center' });
+      doc.text('Unit Amount\nin INR', colX[3] + 2, y + 3, { width: colRateW - 4, align: 'center' });
+      if (showDiscount) {
+        doc.text('Disc %', colX[4] + 2, y + 8, { width: colDiscW - 4, align: 'center' });
+      }
+      doc.text('Total Amount\nin INR', colX[totalColIdx] + 2, y + 3, { width: colTotalW - 4, align: 'center' });
+      y += headerH;
+    };
 
-    // Items Rows
+    const drawItemRowSegmentBoxes = (segStartY, segEndY) => {
+      const segH = segEndY - segStartY;
+      drawBox(colX[0], segStartY, colSrW, segH);
+      drawBox(colX[1], segStartY, colDescW, segH);
+      drawBox(colX[2], segStartY, colQtyW, segH);
+      drawBox(colX[3], segStartY, colRateW, segH);
+      if (showDiscount) {
+        drawBox(colX[4], segStartY, colDiscW, segH);
+      }
+      drawBox(colX[totalColIdx], segStartY, colTotalW, segH);
+    };
+
+    drawItemsTableHeader();
+
+    // Items Rows (supports automatic mid-item page breaks with repeating table header)
     const items = quotationDoc.items || [];
+    const maxItemY = 754;
     items.forEach((item, idx) => {
       const titleLine = item.hsnCode
         ? `${item.productName} (HSN: ${item.hsnCode})`
         : item.productName;
       const subSections = Array.isArray(item.subSections) ? item.subSections : [];
       const descText = item.description ? item.description : '';
-      const discountLine = '';
-
       const textWidth = colDescW - 12;
-      doc.font('Helvetica-Bold').fontSize(8.5);
-      const titleH = doc.heightOfString(titleLine, { width: textWidth });
 
-      // Calculate exact height needed for structured Sub-Parts (SCREW, BARREL, etc.)
-      let subSecH = 0;
+      const entries = [];
+      doc.font('Helvetica-Bold').fontSize(8.8);
+      const titleH = doc.heightOfString(titleLine, { width: textWidth });
+      entries.push({ type: 'title', text: titleLine, height: titleH + 4 });
+
       subSections.forEach((sec, sIdx) => {
-        if (sIdx > 0) subSecH += 4;
-        if (sec.heading) {
-          doc.font('Helvetica-Bold').fontSize(8.3);
-          const headingText = sec.heading.endsWith(':') ? sec.heading : `${sec.heading}:`;
-          subSecH += doc.heightOfString(headingText, { width: textWidth }) + 1;
+        if (sIdx > 0) {
+          entries.push({ type: 'spacer', height: 4 });
         }
-        (sec.specs || []).forEach((sp) => {
+        const specs = Array.isArray(sec.specs) ? sec.specs : [];
+        let firstSpecH = 0;
+        if (specs.length > 0) {
+          doc.font('Helvetica').fontSize(8.2);
+          const firstSp = specs[0];
+          const firstFull = `${firstSp.label ? `${firstSp.label}: ` : ''}${firstSp.value || ''}`;
+          firstSpecH = doc.heightOfString(firstFull, { width: textWidth }) + 1;
+        }
+        if (sec.heading) {
+          const headingText = sec.heading.endsWith(':') ? sec.heading : `${sec.heading}:`;
+          doc.font('Helvetica-Bold').fontSize(8.3);
+          const headingH = doc.heightOfString(headingText, { width: textWidth });
+          entries.push({
+            type: 'heading',
+            text: headingText,
+            height: headingH + 1,
+            minNextH: firstSpecH
+          });
+        }
+        specs.forEach((sp) => {
           doc.font('Helvetica').fontSize(8.2);
           const fullLine = `${sp.label ? `${sp.label}: ` : ''}${sp.value || ''}`;
-          subSecH += doc.heightOfString(fullLine, { width: textWidth }) + 1;
+          const lineH = doc.heightOfString(fullLine, { width: textWidth });
+          entries.push({
+            type: 'spec',
+            label: sp.label || '',
+            value: sp.value || '',
+            height: lineH + 1
+          });
         });
       });
-      if (subSecH > 0) subSecH += 4;
 
-      doc.font('Helvetica').fontSize(8.2);
-      const extraText = [descText, discountLine].filter(Boolean).join('\n');
-      const specH = extraText ? doc.heightOfString(extraText, { width: textWidth }) + 3 : 0;
-      const rowH = Math.max(28, titleH + subSecH + specH + 14);
+      if (descText) {
+        if (subSections.length > 0) {
+          entries.push({ type: 'spacer', height: 3 });
+        }
+        doc.font('Helvetica').fontSize(8.2);
+        String(descText)
+          .split(/\r?\n/)
+          .forEach((rawLine) => {
+            const lineH = rawLine
+              ? doc.heightOfString(rawLine, { width: textWidth })
+              : 10;
+            entries.push({
+              type: 'extra',
+              text: rawLine,
+              height: lineH + 1
+            });
+          });
+      }
 
-      if (y + rowH > 720) {
+      // Ensure at least the title + initial padding fits before starting the item
+      if (y + Math.max(40, titleH + 20) > maxItemY) {
         doc.addPage();
         drawPageChrome(doc, company);
         y = 76;
+        drawItemsTableHeader();
       }
 
-      drawBox(colX[0], y, colSrW, rowH);
-      drawBox(colX[1], y, colDescW, rowH);
-      drawBox(colX[2], y, colQtyW, rowH);
-      drawBox(colX[3], y, colRateW, rowH);
-      if (showDiscount) {
-        drawBox(colX[4], y, colDiscW, rowH);
-      }
-      drawBox(colX[totalColIdx], y, colTotalW, rowH);
+      let segmentStartY = y;
+      let cursorY = y + 6;
 
+      // Draw Sr. No., Qty, Unit Amount, Disc %, Total Amount on the first segment of this item
       doc.font('Helvetica').fontSize(8.5).fillColor('#000000');
-      doc.text(String(idx + 1).padStart(2, '0'), colX[0] + 2, y + 6, {
+      doc.text(String(idx + 1).padStart(2, '0'), colX[0] + 2, segmentStartY + 6, {
         width: colSrW - 4,
         align: 'center'
       });
-
-      let cursorY = y + 6;
-      doc.font('Helvetica-Bold').fontSize(8.8).text(titleLine, colX[1] + 6, cursorY, {
-        width: textWidth
-      });
-      cursorY += titleH + 4;
-
-      subSections.forEach((sec, sIdx) => {
-        if (sIdx > 0) cursorY += 4;
-        if (sec.heading) {
-          const headingText = sec.heading.endsWith(':') ? sec.heading : `${sec.heading}:`;
-          doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#DC2626').text(headingText, colX[1] + 6, cursorY, {
-            width: textWidth
-          });
-          cursorY += doc.heightOfString(headingText, { width: textWidth }) + 1;
-        }
-        (sec.specs || []).forEach((sp) => {
-          doc.font('Helvetica').fontSize(8.2);
-          if (sp.label && sp.value) {
-            const labelPart = `${sp.label}: `;
-            const labelW = doc.widthOfString(labelPart);
-            if (labelW < textWidth - 30) {
-              doc.fillColor('#000000').text(labelPart, colX[1] + 6, cursorY, { continued: true, width: textWidth });
-              doc.fillColor('#2563EB').text(sp.value, { width: textWidth });
-            } else {
-              doc.fillColor('#000000').text(`${labelPart}${sp.value}`, colX[1] + 6, cursorY, { width: textWidth });
-            }
-            cursorY += doc.heightOfString(`${labelPart}${sp.value}`, { width: textWidth }) + 1;
-          } else {
-            const lineTxt = sp.label ? `${sp.label}:` : sp.value || '';
-            doc.fillColor(sp.label ? '#000000' : '#2563EB').text(lineTxt, colX[1] + 6, cursorY, { width: textWidth });
-            cursorY += doc.heightOfString(lineTxt, { width: textWidth }) + 1;
-          }
-        });
-      });
-
-      if (subSections.length > 0 && extraText) {
-        cursorY += 3;
-      }
-
-      if (extraText) {
-        doc
-          .font('Helvetica')
-          .fontSize(8.2)
-          .fillColor('#000000')
-          .text(extraText, colX[1] + 6, cursorY, {
-            width: textWidth
-          });
-      }
-
       const qtyStr = `${String(item.quantity).padStart(2, '0')} ${String(
         item.unit || 'SET'
       ).toUpperCase()}`;
-      doc.font('Helvetica').fontSize(8.5).fillColor('#000000');
-      doc.text(qtyStr, colX[2] + 2, y + 6, { width: colQtyW - 4, align: 'center' });
-      doc.text(formatIndianNumber(item.unitPrice), colX[3] + 4, y + 6, {
+      doc.text(qtyStr, colX[2] + 2, segmentStartY + 6, { width: colQtyW - 4, align: 'center' });
+      doc.text(formatIndianNumber(item.unitPrice), colX[3] + 4, segmentStartY + 6, {
         width: colRateW - 8,
         align: 'right'
       });
       if (showDiscount) {
-        doc.text(`${Number(item.discountPercent || 0)}%`, colX[4] + 2, y + 6, {
+        doc.text(`${Number(item.discountPercent || 0)}%`, colX[4] + 2, segmentStartY + 6, {
           width: colDiscW - 4,
           align: 'center'
         });
       }
-      doc.text(formatIndianNumber(item.taxableAmount), colX[totalColIdx] + 4, y + 6, {
+      doc.text(formatIndianNumber(item.taxableAmount), colX[totalColIdx] + 4, segmentStartY + 6, {
         width: colTotalW - 8,
         align: 'right'
       });
 
-      y += rowH;
+      entries.forEach((entry) => {
+        if (
+          entry.type !== 'spacer' &&
+          cursorY > segmentStartY + 14 &&
+          cursorY + entry.height + (entry.minNextH || 0) > maxItemY
+        ) {
+          const segBottom = Math.max(segmentStartY + 28, cursorY + 4);
+          drawItemRowSegmentBoxes(segmentStartY, segBottom);
+          doc.addPage();
+          drawPageChrome(doc, company);
+          y = 76;
+          drawItemsTableHeader();
+          segmentStartY = y;
+          cursorY = y + 6;
+        }
+
+        if (entry.type === 'spacer') {
+          if (cursorY > segmentStartY + 6) {
+            cursorY += entry.height;
+          }
+          return;
+        }
+
+        if (entry.type === 'title') {
+          doc.font('Helvetica-Bold').fontSize(8.8).fillColor('#000000').text(entry.text, colX[1] + 6, cursorY, {
+            width: textWidth
+          });
+        } else if (entry.type === 'heading') {
+          doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#DC2626').text(entry.text, colX[1] + 6, cursorY, {
+            width: textWidth
+          });
+        } else if (entry.type === 'spec') {
+          doc.font('Helvetica').fontSize(8.2);
+          if (entry.label && entry.value) {
+            const labelPart = `${entry.label}: `;
+            const labelW = doc.widthOfString(labelPart);
+            if (labelW < textWidth - 30) {
+              doc.fillColor('#000000').text(labelPart, colX[1] + 6, cursorY, { continued: true, width: textWidth });
+              doc.fillColor('#2563EB').text(entry.value, { width: textWidth });
+            } else {
+              doc.fillColor('#000000').text(`${labelPart}${entry.value}`, colX[1] + 6, cursorY, { width: textWidth });
+            }
+          } else {
+            const lineTxt = entry.label ? `${entry.label}:` : entry.value || '';
+            doc.fillColor(entry.label ? '#000000' : '#2563EB').text(lineTxt, colX[1] + 6, cursorY, { width: textWidth });
+          }
+        } else if (entry.type === 'extra' && entry.text) {
+          doc.font('Helvetica').fontSize(8.2).fillColor('#000000').text(entry.text, colX[1] + 6, cursorY, {
+            width: textWidth
+          });
+        }
+
+        cursorY += entry.height;
+      });
+
+      const finalSegBottom = Math.max(segmentStartY + 28, cursorY + 6);
+      drawItemRowSegmentBoxes(segmentStartY, finalSegBottom);
+      y = finalSegBottom;
     });
 
     // Summary Rows matching QUOTATION.docx exact bands
-    if (y + 180 > 780) {
+    if (y + 175 > 756) {
       doc.addPage();
       drawPageChrome(doc, company);
       y = 76;
@@ -601,7 +655,11 @@ export const generateQuotationPdf = async (quotationDoc) => {
 
     const paragraphs = String(termsText).split('\n').filter((line) => line.trim() !== '');
 
-    // Commercial Terms Header & First Block attached seamlessly on Page 1
+    // ==================== NEW PAGE: COMMERCIAL TERMS & CONDITIONS + SIGNATORY ====================
+    doc.addPage();
+    drawPageChrome(doc, company);
+    y = 76;
+
     drawBox(leftX, y, tableW, 18, '#9BBCE0');
     doc
       .font('Helvetica-Bold')
@@ -613,49 +671,25 @@ export const generateQuotationPdf = async (quotationDoc) => {
       });
     y += 18;
 
-    const page1BoxStartY = y;
-    const page1BoxBottomY = 776;
-    let p1TermY = y + 7;
-    let splitIdx = 0;
+    let termsFrameStartY = y;
+    y += 8;
 
-    for (let i = 0; i < paragraphs.length; i += 1) {
-      const line = paragraphs[i];
-      doc.font('Helvetica').fontSize(8.2);
-      const lineH = doc.heightOfString(line, { width: tableW - 12 });
-      if (p1TermY + lineH > page1BoxBottomY - 6 && splitIdx > 0) {
-        break;
+    const ensureTermsPageSpace = (neededH = 24) => {
+      if (y + neededH > 772) {
+        drawBox(leftX, termsFrameStartY, tableW, Math.max(36, 776 - termsFrameStartY));
+        doc.addPage();
+        drawPageChrome(doc, company);
+        y = 76;
+        termsFrameStartY = y;
+        y += 8;
       }
-      if (p1TermY + lineH > page1BoxBottomY - 6) {
-        break;
-      }
+    };
 
-      const colonIdx = line.indexOf(':');
-      doc.font('Helvetica').fontSize(8.2).fillColor('#000000');
-      if (colonIdx > 0 && colonIdx < 36) {
-        doc.font('Helvetica-Bold').text(line.slice(0, colonIdx + 1), leftX + 6, p1TermY, {
-          continued: true,
-          width: tableW - 12
-        });
-        doc.font('Helvetica').text(line.slice(colonIdx + 1), { width: tableW - 12 });
-      } else {
-        doc.text(line, leftX + 6, p1TermY, { width: tableW - 12 });
-      }
-      p1TermY = doc.y + 5;
-      splitIdx = i + 1;
-    }
+    paragraphs.forEach((line) => {
+      doc.font('Helvetica').fontSize(8.4);
+      const lineH = doc.heightOfString(line, { width: tableW - 16 });
+      ensureTermsPageSpace(lineH + 8);
 
-    const page2Terms = paragraphs.slice(splitIdx);
-    drawBox(leftX, page1BoxStartY, tableW, Math.max(36, p1TermY + 6 - page1BoxStartY));
-
-    // ==================== PAGE 2: REMAINING TERMS, SIGNATORY & BANK DETAILS ====================
-    doc.addPage();
-    drawPageChrome(doc, company);
-    y = 76;
-
-    const p2BoxStartY = y;
-    y += 10;
-
-    page2Terms.forEach((line) => {
       const colonIdx = line.indexOf(':');
       doc.font('Helvetica').fontSize(8.4).fillColor('#000000');
       if (colonIdx > 0 && colonIdx < 36) {
@@ -682,6 +716,7 @@ export const generateQuotationPdf = async (quotationDoc) => {
       .map((l) => l.trim())
       .filter(Boolean);
 
+    ensureTermsPageSpace(95);
     doc.font('Helvetica').fontSize(8.5).fillColor('#000000');
     closingLines.forEach((line, idx) => {
       doc.text(line, leftX + 8, y, { width: tableW - 16 });
@@ -707,10 +742,16 @@ export const generateQuotationPdf = async (quotationDoc) => {
     const resolvedSignEmail = quotationDoc.signatoryEmail || company.email || '';
     if (resolvedSignEmail) {
       doc.text(`Email: ${resolvedSignEmail}`, leftX + 8, y);
-      y += 16;
+      y += 14;
     }
 
-    // Full-Width Bank Details Table Attached Flush inside Page 2 Frame
+    drawBox(leftX, termsFrameStartY, tableW, Math.max(40, y - termsFrameStartY));
+
+    // ==================== NEW PAGE: BANK DETAILS ====================
+    doc.addPage();
+    drawPageChrome(doc, company);
+    y = 76;
+
     drawBox(leftX, y, tableW, 18, '#CEF6E3');
     doc
       .font('Helvetica-Bold')
@@ -743,8 +784,6 @@ export const generateQuotationPdf = async (quotationDoc) => {
       doc.font('Helvetica').text(v, leftX + 138, y + 4, { width: tableW - 144 });
       y += h;
     });
-
-    drawBox(leftX, p2BoxStartY, tableW, Math.max(40, y - p2BoxStartY));
 
     doc.end();
   });

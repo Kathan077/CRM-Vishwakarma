@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   CalendarClock,
@@ -132,6 +133,8 @@ export default function FollowUpsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [entityFilter, setEntityFilter] = useState('');
+  const [stageFilter, setStageFilter] = useState('');
+  const [pipelineCounts, setPipelineCounts] = useState({});
   const [page, setPage] = useState(1);
 
   const [editingItem, setEditingItem] = useState(null);
@@ -254,6 +257,8 @@ export default function FollowUpsPage() {
     setStatusFilter('');
     setAssignedFilter('');
     setEntityFilter('');
+    setStageFilter('');
+    setPipelineCounts({});
     setEditingItem(null);
     setCalendarFormOpen(false);
     setCompleteTarget(null);
@@ -267,7 +272,26 @@ export default function FollowUpsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [bucket, statusFilter, assignedFilter, entityFilter]);
+  }, [bucket, statusFilter, assignedFilter, entityFilter, stageFilter]);
+
+  const fetchPipelineCounts = useCallback(async () => {
+    if (isAllCompaniesMode || !activeCompany?._id) {
+      setPipelineCounts({});
+      return;
+    }
+    try {
+      const params = {};
+      if (!isSalesEmployee && assignedFilter) params.assignedTo = assignedFilter;
+      const data = await leadService.getLeadPipeline(params);
+      const nextCounts = {};
+      for (const st of LEAD_STATUSES) {
+        nextCounts[st] = Array.isArray(data?.[st]) ? data[st].length : 0;
+      }
+      setPipelineCounts(nextCounts);
+    } catch {
+      // Non-blocking stage summary
+    }
+  }, [isAllCompaniesMode, activeCompany?._id, isSalesEmployee, assignedFilter]);
 
   const fetchFollowUps = useCallback(async () => {
     if (isAllCompaniesMode || !activeCompany?._id) {
@@ -282,6 +306,7 @@ export default function FollowUpsPage() {
       if (bucket) params.bucket = bucket;
       else if (statusFilter) params.status = statusFilter;
       if (!isSalesEmployee && assignedFilter) params.assignedTo = assignedFilter;
+      if (stageFilter) params.leadStage = stageFilter;
       if (entityFilter.startsWith('lead:')) {
         params.leadId = entityFilter.slice(5);
       } else if (entityFilter.startsWith('customer:')) {
@@ -304,6 +329,7 @@ export default function FollowUpsPage() {
     statusFilter,
     isSalesEmployee,
     assignedFilter,
+    stageFilter,
     entityFilter,
     toast
   ]);
@@ -346,12 +372,17 @@ export default function FollowUpsPage() {
   }, [fetchFollowUps]);
 
   useEffect(() => {
+    fetchPipelineCounts();
+  }, [fetchPipelineCounts]);
+
+  useEffect(() => {
     fetchCalendarData();
   }, [fetchCalendarData]);
 
   const refreshAll = useCallback(() => {
     fetchFollowUps();
     fetchCalendarData();
+    fetchPipelineCounts();
     loadCompanyRefs();
     if (initialLeadId) {
       leadService
@@ -751,7 +782,7 @@ export default function FollowUpsPage() {
   );
 
   const showEditor = editingItem ? canEdit : canAdd;
-  const hasFilters = Boolean(bucket || statusFilter || assignedFilter || entityFilter);
+  const hasFilters = Boolean(bucket || statusFilter || assignedFilter || entityFilter || stageFilter);
 
   const renderFormSection = (inModal = false) => (
     <VerticalForm onSubmit={handleSubmit}>
@@ -1019,15 +1050,28 @@ export default function FollowUpsPage() {
         }
         actions={
           !isAllCompaniesMode && (
-            <PermissionGate module={MODULES.LEADS} action="view">
-              <Button
-                variant="secondary"
-                icon={Kanban}
-                onClick={() => navigate(ROUTES.LEAD_PIPELINE)}
-              >
-                9-Stage Pipeline
-              </Button>
-            </PermissionGate>
+            <div className="followups-header-actions">
+              {canAdd && (
+                <Button
+                  icon={Plus}
+                  onClick={() => {
+                    startCreate();
+                    setCalendarFormOpen(true);
+                  }}
+                >
+                  Schedule Follow-up
+                </Button>
+              )}
+              <PermissionGate module={MODULES.LEADS} action="view">
+                <Button
+                  variant="secondary"
+                  icon={Kanban}
+                  onClick={() => navigate(ROUTES.LEADS)}
+                >
+                  Lead Management
+                </Button>
+              </PermissionGate>
+            </div>
           )
         }
       />
@@ -1104,12 +1148,32 @@ export default function FollowUpsPage() {
               onNavigateCustomer={(custId) => navigate(`/customers/${custId}`)}
             />
           ) : (
-            <div className={`followups-workspace ${showEditor ? 'has-editor' : ''}`}>
-              {showEditor && (
-                <aside className="followups-editor-col">{renderFormSection(false)}</aside>
-              )}
-
+            <div className="followups-workspace">
               <section className="followups-list-col">
+                <div className="followups-stage-bar" role="group" aria-label="Filter by Lead Pipeline Stage">
+                  {LEAD_STATUSES.map((stage) => {
+                    const count = pipelineCounts[stage] ?? 0;
+                    const active = stageFilter === stage;
+                    const color = LEAD_STATUS_COLORS[stage] || '#2563EB';
+                    return (
+                      <button
+                        key={stage}
+                        type="button"
+                        className={`followups-stage-pill ${active ? 'is-active' : ''}`}
+                        style={{ '--stage-color': color }}
+                        onClick={() => setStageFilter((prev) => (prev === stage ? '' : stage))}
+                      >
+                        <span
+                          className="followups-stage-dot"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span className="followups-stage-name">{stage}</span>
+                        <span className="followups-stage-count">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="followups-toolbar-card">
                   <div className="followups-bucket-tabs" role="tablist">
                     {BUCKET_TABS.map((tab) => (
@@ -1170,6 +1234,7 @@ export default function FollowUpsPage() {
                           setStatusFilter('');
                           setAssignedFilter('');
                           setEntityFilter('');
+                          setStageFilter('');
                         }}
                       >
                         <RotateCcw size={13} />
@@ -1292,52 +1357,69 @@ export default function FollowUpsPage() {
         </>
       )}
 
-      {/* Calendar View Schedule / Edit Modal */}
-      {calendarFormOpen && activeView === 'calendar' && showEditor && (
-        <div
-          className="followup-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            if (!saving) {
-              setCalendarFormOpen(false);
-              startCreate();
-            }
-          }}
-        >
+      {/* Schedule / Edit Follow-up Modal */}
+      {calendarFormOpen &&
+        showEditor &&
+        createPortal(
           <div
-            className="followup-modal-card is-wide"
-            onClick={(e) => e.stopPropagation()}
+            className="followup-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => {
+              if (!saving) {
+                setCalendarFormOpen(false);
+                startCreate();
+              }
+            }}
           >
-            {renderFormSection(true)}
-          </div>
-        </div>
-      )}
-
-      {/* Outcome Completion + Pipeline Stage Modal */}
-      {completeTarget && (
-        <div
-          className="followup-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !completing && setCompleteTarget(null)}
-        >
-          <form
-            className="followup-modal-card"
-            onSubmit={handleConfirmComplete}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="followup-modal-head">
-              <h3>Complete Follow-up</h3>
+            <div
+              className="followup-modal-card is-wide"
+              onClick={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
-                className="followup-modal-close"
-                onClick={() => !completing && setCompleteTarget(null)}
+                className="followup-modal-close followup-modal-floating-close"
+                onClick={() => {
+                  if (!saving) {
+                    setCalendarFormOpen(false);
+                    startCreate();
+                  }
+                }}
                 aria-label="Close modal"
               >
                 <X size={16} />
               </button>
+              {renderFormSection(true)}
             </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Outcome Completion + Pipeline Stage Modal */}
+      {completeTarget &&
+        createPortal(
+          <div
+            className="followup-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !completing && setCompleteTarget(null)}
+          >
+            <form
+              className="followup-modal-card"
+              onSubmit={handleConfirmComplete}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="followup-modal-head">
+                <h3>Complete Follow-up</h3>
+                <button
+                  type="button"
+                  className="followup-modal-close"
+                  onClick={() => !completing && setCompleteTarget(null)}
+                  aria-label="Close modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
 
             <p className="followup-modal-sub">{completeTarget.reminderNote}</p>
 
@@ -1412,7 +1494,8 @@ export default function FollowUpsPage() {
               </Button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       <ConfirmDialog

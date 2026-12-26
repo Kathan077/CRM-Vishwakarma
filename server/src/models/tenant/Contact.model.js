@@ -40,6 +40,7 @@ export const contactSchema = new mongoose.Schema(
     state: { type: String, trim: true, default: '' },
     country: { type: String, trim: true, default: 'India' },
     industryType: { type: String, trim: true, default: '' },
+    industryTypes: { type: [String], default: [] },
     gstNumber: { type: String, trim: true, uppercase: true, default: '' },
     source: { type: String, trim: true, default: 'Direct' },
     sourceDetails: { type: [String], default: [] },

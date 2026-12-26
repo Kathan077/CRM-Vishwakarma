@@ -275,3 +275,18 @@
   border-top: 1px solid rgba(15, 53, 84, 0.08);
 }
 
+
+@media (max-width: 540px) {
+  .psync-backdrop {
+    padding: 10px;
+  }
+
+  .psync-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .psync-footer {
+    justify-content: stretch;
+  }
+}

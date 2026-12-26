@@ -206,11 +206,6 @@ export default function QuotationDocumentPreview({
     .map((line) => line.trim())
     .filter(Boolean);
 
-  // Match QUOTATION.docx flow: first block of terms renders directly below Delivery Time on Page 1
-  const splitIndex = items.length <= 2 ? Math.min(6, termLines.length) : Math.min(3, termLines.length);
-  const page1Terms = termLines.slice(0, splitIndex);
-  const page2Terms = termLines.slice(splitIndex);
-
   return (
     <div className="qdoc-preview-stack" style={{ zoom }}>
       {/* ==================== PAGE 1 ==================== */}
@@ -313,7 +308,9 @@ export default function QuotationDocumentPreview({
                                 </div>
                               )}
                               {Array.isArray(sec.specs) &&
-                                sec.specs.map((sp, spIdx) => (
+                                sec.specs
+                                  .filter((sp) => sp?.included !== false && (sp.label || sp.value))
+                                  .map((sp, spIdx) => (
                                   <div key={spIdx} className="qdoc-subsec-spec">
                                     {sp.label && (
                                       <span className="qdoc-subsec-lbl">{sp.label}: </span>
@@ -457,30 +454,25 @@ export default function QuotationDocumentPreview({
               </tr>
             </tbody>
           </table>
-
-          {/* Commercial Terms Start Right Inside Page 1 (matching QUOTATION.docx) */}
-          <div className="qdoc-title-band qdoc-band-attached">COMMERCIAL TERMS &amp; CONDITIONS</div>
-          <div className="qdoc-terms-box qdoc-terms-box-p1">
-            {page1Terms.length === 0 ? (
-              <p>No commercial terms specified.</p>
-            ) : (
-              page1Terms.map((line, i) => renderFormattedTermParagraph(line, `p1-${i}`))
-            )}
-          </div>
         </div>
 
         <SheetFooter company={company} />
       </div>
 
-      {/* ==================== PAGE 2: CONTINUED TERMS, SIGNATORY & BANK DETAILS ==================== */}
+      {/* ==================== PAGE 2: COMMERCIAL TERMS & CONDITIONS + SIGNATORY ==================== */}
       {showPageBreak && (
         <div className="qdoc-sheet" id="qdoc-page-2">
           <SheetHeader company={company} />
 
           <div className="qdoc-body">
+            <div className="qdoc-title-band qdoc-band-attached">COMMERCIAL TERMS &amp; CONDITIONS</div>
             <div className="qdoc-page2-frame">
               <div className="qdoc-terms-box-p2-inner">
-                {page2Terms.map((line, i) => renderFormattedTermParagraph(line, `p2-${i}`))}
+                {termLines.length === 0 ? (
+                  <p>No commercial terms specified.</p>
+                ) : (
+                  termLines.map((line, i) => renderFormattedTermParagraph(line, `p2-${i}`))
+                )}
 
                 <div className="qdoc-closing-copy">
                   {String(
@@ -507,48 +499,59 @@ export default function QuotationDocumentPreview({
                   )}
                 </div>
               </div>
+            </div>
+          </div>
 
-              <div className="qdoc-bank-box">
-                <div className="qdoc-bank-title-band">BANK DETAILS</div>
-                <table className="qdoc-table qdoc-bank-table">
-                  <tbody>
+          <SheetFooter company={company} />
+        </div>
+      )}
+
+      {/* ==================== PAGE 3: BANK DETAILS ==================== */}
+      {showPageBreak && (
+        <div className="qdoc-sheet" id="qdoc-page-3">
+          <SheetHeader company={company} />
+
+          <div className="qdoc-body">
+            <div className="qdoc-bank-box">
+              <div className="qdoc-bank-title-band">BANK DETAILS</div>
+              <table className="qdoc-table qdoc-bank-table">
+                <tbody>
+                  <tr>
+                    <td className="qdoc-bank-lbl">Name of Beneficiary:</td>
+                    <td>{bank.accountName || company.name || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td className="qdoc-bank-lbl">Types of Account:</td>
+                    <td>{bank.accountType || 'Current Account'}</td>
+                  </tr>
+                  <tr>
+                    <td className="qdoc-bank-lbl">Name of Bank:</td>
+                    <td>{bank.bankName || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td className="qdoc-bank-lbl">Branch:</td>
+                    <td>{bank.branch || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td className="qdoc-bank-lbl">Account No.:</td>
+                    <td>{bank.accountNumber || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td className="qdoc-bank-lbl">IFSC Code:</td>
+                    <td>{bank.ifscCode || '-'}</td>
+                  </tr>
+                  {bank.swiftCode && (
                     <tr>
-                      <td className="qdoc-bank-lbl">Name of Beneficiary:</td>
-                      <td>{bank.accountName || company.name || '-'}</td>
+                      <td className="qdoc-bank-lbl">SWIFT Code:</td>
+                      <td>{bank.swiftCode}</td>
                     </tr>
-                    <tr>
-                      <td className="qdoc-bank-lbl">Types of Account:</td>
-                      <td>{bank.accountType || 'Current Account'}</td>
-                    </tr>
-                    <tr>
-                      <td className="qdoc-bank-lbl">Name of Bank:</td>
-                      <td>{bank.bankName || '-'}</td>
-                    </tr>
-                    <tr>
-                      <td className="qdoc-bank-lbl">Branch:</td>
-                      <td>{bank.branch || '-'}</td>
-                    </tr>
-                    <tr>
-                      <td className="qdoc-bank-lbl">Account No.:</td>
-                      <td>{bank.accountNumber || '-'}</td>
-                    </tr>
-                    <tr>
-                      <td className="qdoc-bank-lbl">IFSC Code:</td>
-                      <td>{bank.ifscCode || '-'}</td>
-                    </tr>
-                    {bank.swiftCode && (
-                      <tr>
-                        <td className="qdoc-bank-lbl">SWIFT Code:</td>
-                        <td>{bank.swiftCode}</td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td className="qdoc-bank-lbl">Branch Address:</td>
-                      <td>{bank.branchAddress || '-'}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                  )}
+                  <tr>
+                    <td className="qdoc-bank-lbl">Branch Address:</td>
+                    <td>{bank.branchAddress || '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
 

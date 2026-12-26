@@ -30,7 +30,6 @@ import AssignmentRulesPage from '../pages/leads/AssignmentRulesPage.jsx';
 import LeadDetailPage from '../pages/leads/LeadDetailPage.jsx';
 import LeadFormPage from '../pages/leads/LeadFormPage.jsx';
 import LeadListPage from '../pages/leads/LeadListPage.jsx';
-import LeadPipelinePage from '../pages/leads/LeadPipelinePage.jsx';
 import OrderDetailPage from '../pages/orders/OrderDetailPage.jsx';
 import OrderFormPage from '../pages/orders/OrderFormPage.jsx';
 import OrderListPage from '../pages/orders/OrderListPage.jsx';
@@ -177,7 +176,7 @@ export default function AppRoutes() {
 
           <Route element={<RequirePermission module={MODULES.LEADS} action="view" />}>
             <Route path={ROUTES.LEADS} element={<LeadListPage />} />
-            <Route path={ROUTES.LEAD_PIPELINE} element={<LeadPipelinePage />} />
+            <Route path={ROUTES.LEAD_PIPELINE} element={<Navigate to={ROUTES.LEADS} replace />} />
             <Route path={ROUTES.LEADS_DETAIL} element={<LeadDetailPage />} />
           </Route>
           <Route element={<RequirePermission module={MODULES.LEADS} action="add" />}>

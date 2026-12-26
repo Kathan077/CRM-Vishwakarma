@@ -5,7 +5,6 @@ import {
   BookUser,
   Eye,
   Filter,
-  Kanban,
   MapPin,
   MessageCircle,
   Pencil,
@@ -60,6 +59,7 @@ export default function LeadListPage() {
   const canDelete = can(MODULES.LEADS, 'delete');
 
   const [leads, setLeads] = useState([]);
+  const [pipelineCounts, setPipelineCounts] = useState({});
   const [meta, setMeta] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
   const [loading, setLoading] = useState(true);
 
@@ -71,6 +71,7 @@ export default function LeadListPage() {
   const debouncedSearch = useDebounce(searchInput, 350);
   const [statusFilter, setStatusFilter] = useState('');
   const [labelFilter, setLabelFilter] = useState('');
+  const [labelSort, setLabelSort] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [enteredByFilter, setEnteredByFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
@@ -98,7 +99,7 @@ export default function LeadListPage() {
     const loadFilters = async () => {
       try {
         const [labelList, employeeList, leadSourceList] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'LEAD' }).catch(() => []),
           isSalesEmployee
             ? Promise.resolve([])
             : userService.listCompanyEmployees(activeCompany._id).catch(() => []),
@@ -184,9 +185,32 @@ export default function LeadListPage() {
     toast
   ]);
 
+  const fetchPipelineCounts = useCallback(async () => {
+    if (isAllCompaniesMode || !activeCompany?._id) {
+      setPipelineCounts({});
+      return;
+    }
+    try {
+      const params = {};
+      if (!isSalesEmployee && assignedFilter) params.assignedTo = assignedFilter;
+      const data = await leadService.getLeadPipeline(params);
+      const counts = {};
+      for (const st of LEAD_STATUSES) {
+        counts[st] = Array.isArray(data?.[st]) ? data[st].length : 0;
+      }
+      setPipelineCounts(counts);
+    } catch {
+      // Non-blocking stage summary
+    }
+  }, [isAllCompaniesMode, activeCompany?._id, isSalesEmployee, assignedFilter]);
+
   useEffect(() => {
     fetchLeads();
   }, [fetchLeads]);
+
+  useEffect(() => {
+    fetchPipelineCounts();
+  }, [fetchPipelineCounts]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -196,6 +220,7 @@ export default function LeadListPage() {
       toast.success(`Lead ${deleteTarget.leadNumber} deleted.`);
       setDeleteTarget(null);
       fetchLeads();
+      fetchPipelineCounts();
     } catch (err) {
       toast.error(err.message || 'Unable to delete lead.');
     } finally {
@@ -326,13 +351,6 @@ export default function LeadListPage() {
         actions={
           !isAllCompaniesMode && (
             <div className="leads-header-actions">
-              <Button
-                variant="secondary"
-                icon={Kanban}
-                onClick={() => navigate(ROUTES.LEAD_PIPELINE)}
-              >
-                9-Stage Pipeline
-              </Button>
               <PermissionGate module={MODULES.LEAD_ASSIGNMENT} action="view">
                 <Button
                   variant="secondary"
@@ -362,6 +380,34 @@ export default function LeadListPage() {
         />
       ) : (
         <>
+          <section className="leads-stage-strip" aria-label="Lead pipeline stages">
+            {LEAD_STATUSES.map((stage) => {
+              const count = pipelineCounts[stage] ?? 0;
+              const isSelected = statusFilter === stage;
+              const stageColor = LEAD_STATUS_COLORS[stage] || '#2563EB';
+              return (
+                <button
+                  key={stage}
+                  type="button"
+                  className={`leads-stage-card ${isSelected ? 'is-active' : ''}`}
+                  style={{ '--stage-color': stageColor }}
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === stage ? '' : stage))
+                  }
+                >
+                  <span className="leads-stage-card-head">
+                    <span
+                      className="leads-stage-dot"
+                      style={{ backgroundColor: stageColor }}
+                    />
+                    <span className="leads-stage-name">{stage}</span>
+                  </span>
+                  <strong className="leads-stage-count">{count}</strong>
+                </button>
+              );
+            })}
+          </section>
+
           <section className="leads-toolbar-card" aria-label="Filter leads">
             <div className="leads-toolbar-search">
               <SearchBar
@@ -388,6 +434,18 @@ export default function LeadListPage() {
                 onChange={setLabelFilter}
                 options={labelOptions}
                 ariaLabel="Filter by label"
+              />
+
+              <GlassSelect
+                icon={Tag}
+                value={labelSort}
+                onChange={setLabelSort}
+                options={[
+                  { value: '', label: 'Sort by Label: Default' },
+                  { value: 'asc', label: 'Sort by Label: A → Z' },
+                  { value: 'desc', label: 'Sort by Label: Z → A' }
+                ]}
+                ariaLabel="Sort leads by label"
               />
 
               <GlassSelect
@@ -497,8 +555,38 @@ export default function LeadListPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {leads.map((lead) => {
-                        const tagList = Array.isArray(lead.labelIds) ? lead.labelIds : [];
+                      {(labelSort
+                        ? [...leads].sort((a, b) => {
+                            const la = (
+                              a.labelIds?.[0]?.name ||
+                              a.contactId?.labelIds?.[0]?.name ||
+                              ''
+                            ).toLowerCase();
+                            const lb = (
+                              b.labelIds?.[0]?.name ||
+                              b.contactId?.labelIds?.[0]?.name ||
+                              ''
+                            ).toLowerCase();
+                            if (!la && !lb) return 0;
+                            if (!la) return 1;
+                            if (!lb) return -1;
+                            return labelSort === 'asc'
+                              ? la.localeCompare(lb)
+                              : lb.localeCompare(la);
+                          })
+                        : leads
+                      ).map((lead) => {
+                        const ownTags = Array.isArray(lead.labelIds) ? lead.labelIds : [];
+                        const contactTags = Array.isArray(lead.contactId?.labelIds)
+                          ? lead.contactId.labelIds
+                          : [];
+                        const seenTagIds = new Set();
+                        const tagList = [...ownTags, ...contactTags].filter((lbl) => {
+                          const id = String(lbl?._id || '');
+                          if (!id || seenTagIds.has(id)) return false;
+                          seenTagIds.add(id);
+                          return true;
+                        });
                         const visibleTags = tagList.slice(0, 2);
                         const extraTags = Math.max(0, tagList.length - 2);
 
@@ -594,29 +682,29 @@ export default function LeadListPage() {
                                     variant="ghost"
                                     size="sm"
                                     icon={MessageCircle}
+                                    className="lead-whatsapp-btn"
                                     onClick={() => setWhatsAppLead(lead)}
                                     title="Send WhatsApp message"
-                                  >
-                                    WhatsApp
-                                  </Button>
+                                    aria-label={`Send WhatsApp message to ${lead.customerOrCompanyName}`}
+                                  />
                                 )}
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   icon={Eye}
                                   onClick={() => navigate(`/leads/${lead._id}`)}
-                                >
-                                  Open
-                                </Button>
+                                  title="Open Lead Details"
+                                  aria-label={`Open ${lead.leadNumber}`}
+                                />
                                 <PermissionGate module={MODULES.LEADS} action="edit">
                                   <Button
-                                    variant="secondary"
+                                    variant="ghost"
                                     size="sm"
                                     icon={Pencil}
                                     onClick={() => navigate(`/leads/${lead._id}/edit`)}
-                                  >
-                                    Edit
-                                  </Button>
+                                    title="Edit Lead"
+                                    aria-label={`Edit ${lead.leadNumber}`}
+                                  />
                                 </PermissionGate>
                                 {canDelete && (
                                   <Button
@@ -625,6 +713,7 @@ export default function LeadListPage() {
                                     icon={Trash2}
                                     className="lead-delete-btn"
                                     onClick={() => setDeleteTarget(lead)}
+                                    title="Delete Lead"
                                     aria-label={`Delete ${lead.leadNumber}`}
                                   />
                                 )}

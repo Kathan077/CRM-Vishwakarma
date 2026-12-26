@@ -18,4 +18,3 @@ export const assignmentRuleSchema = new mongoose.Schema(
 
 assignmentRuleSchema.index({ state: 1, city: 1, isActive: 1 });
 assignmentRuleSchema.index({ assignedToIds: 1 });
-

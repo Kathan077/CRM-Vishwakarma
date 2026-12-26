@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   Barcode,
   Box,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Eye,
   Image,
   IndianRupee,
   Landmark,
   Maximize2,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,6 +22,7 @@ import {
   Target,
   Trash2,
   Upload,
+  X,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
@@ -27,6 +35,13 @@ import FormInput from '../../components/forms/FormInput.jsx';
 import FormSelect from '../../components/forms/FormSelect.jsx';
 import FormTextarea from '../../components/forms/FormTextarea.jsx';
 import QuotationDocumentPreview from '../../components/quotations/QuotationDocumentPreview.jsx';
+import CommercialTermsEditor from '../../components/quotations/CommercialTermsEditor.jsx';
+import {
+  DEFAULT_DIAMETER,
+  buildDiameterHeading,
+  getMainHeadingOptions,
+  stripDiameterPrefix
+} from '../../config/quotationComponents.js';
 import TechnicalSpecsBuilder, {
   cloneSubSections,
   normalizeSubSections
@@ -125,6 +140,8 @@ const parseBankTemplateValue = (rawValue, fallbackCompanyName = '') => {
 
 const createEmptyLine = () => ({
   productId: null,
+  diameter: DEFAULT_DIAMETER,
+  headingType: '',
   productName: '',
   sku: '',
   hsnCode: '',
@@ -204,8 +221,12 @@ export default function QuotationFormPage() {
   const [customLogoPath, setCustomLogoPath] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  const [zoom, setZoom] = useState(0.64);
+  const [zoom, setZoom] = useState(0.72);
   const [showPage2, setShowPage2] = useState(true);
+  const [activeStep, setActiveStep] = useState(1);
+  const [showPreviewDrawer, setShowPreviewDrawer] = useState(false);
+  const [editBuyerDetails, setEditBuyerDetails] = useState(false);
+  const [showAdvancedMaster, setShowAdvancedMaster] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingMode, setSavingMode] = useState(null);
 
@@ -464,6 +485,24 @@ export default function QuotationFormPage() {
   const handleItemChange = (index, field, value) => {
     setItems((prev) =>
       prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const handleItemHeadingMetaChange = (index, metaField, nextVal) => {
+    setItems((prev) =>
+      prev.map((row, idx) => {
+        if (idx !== index) return row;
+        const normalizedVal =
+          metaField === 'headingType' ? stripDiameterPrefix(nextVal) : nextVal;
+        const nextRow = { ...row, [metaField]: normalizedVal };
+        if (nextRow.headingType) {
+          nextRow.productName = buildDiameterHeading(
+            nextRow.diameter || DEFAULT_DIAMETER,
+            nextRow.headingType
+          );
+        }
+        return nextRow;
+      })
     );
   };
 
@@ -877,43 +916,59 @@ export default function QuotationFormPage() {
           </Button>
         </div>
 
-        <div className="qbuilder-zoom-bar" aria-label="Document preview zoom controls">
-          <button
+        <div className="qbuilder-zoom-bar">
+          <Button
             type="button"
-            className={`qbuilder-page-toggle ${showPage2 ? 'is-active' : ''}`}
-            onClick={() => setShowPage2((prev) => !prev)}
+            variant={showPreviewDrawer ? 'primary' : 'secondary'}
+            icon={Eye}
+            onClick={() => setShowPreviewDrawer((v) => !v)}
           >
-            {showPage2 ? '2 Pages' : 'Page 1 Only'}
-          </button>
-
-          <div className="qbuilder-zoom-controls">
-            <button
-              type="button"
-              className="qbuilder-zoom-btn"
-              onClick={() => setZoom((z) => Math.max(0.42, Number((z - 0.08).toFixed(2))))}
-              aria-label="Zoom out"
-            >
-              <ZoomOut size={14} />
-            </button>
-            <span className="qbuilder-zoom-val">{Math.round(zoom * 100)}%</span>
-            <button
-              type="button"
-              className="qbuilder-zoom-btn"
-              onClick={() => setZoom((z) => Math.min(1.05, Number((z + 0.08).toFixed(2))))}
-              aria-label="Zoom in"
-            >
-              <ZoomIn size={14} />
-            </button>
-            <button
-              type="button"
-              className="qbuilder-zoom-reset"
-              onClick={() => setZoom(0.64)}
-            >
-              Reset
-            </button>
-          </div>
+            {showPreviewDrawer ? 'Close A4 Preview' : 'Preview A4 PDF'}
+          </Button>
         </div>
       </div>
+
+      {/* 3-Step Guided Stepper */}
+      <nav className="qbuilder-stepper" aria-label="Quotation creation steps">
+        {[
+          {
+            num: 1,
+            title: 'Customer & Date',
+            sub: customerSnapshot.customerName || 'Pick Lead & Validity'
+          },
+          {
+            num: 2,
+            title: `Products & Specs (${items.length})`,
+            sub: `${formatINR(previewTotals.totalTaxableAmount || 0)} taxable`
+          },
+          {
+            num: 3,
+            title: 'Terms & Finish',
+            sub: 'Payment, T&C, Bank'
+          }
+        ].map((step) => {
+          const isActive = activeStep === step.num;
+          const isDone = activeStep > step.num;
+          return (
+            <button
+              key={step.num}
+              type="button"
+              className={`qbuilder-step-pill ${isActive ? 'is-active' : ''} ${
+                isDone ? 'is-done' : ''
+              }`}
+              onClick={() => setActiveStep(step.num)}
+            >
+              <span className="qbuilder-step-num">
+                {isDone ? <Check size={14} /> : step.num}
+              </span>
+              <span className="qbuilder-step-text">
+                <strong>{step.title}</strong>
+                <small>{step.sub}</small>
+              </span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Revision Mode Notice */}
       {isRevisionMode && revisionBanner && (
@@ -935,288 +990,198 @@ export default function QuotationFormPage() {
         </div>
       )}
 
-      {/* Split-Screen Workspace */}
-      <div className="qbuilder-workspace">
-        {/* LEFT: Structured Frosted CRM Builder Cards */}
+      {/* Full-Width Focused Builder Stage */}
+      <div className="qbuilder-main-stage">
         <div className="qbuilder-left-col">
-          {/* Card 1: Quotation Details */}
-          <section className="qbuilder-card">
-            <header className="qbuilder-card-head">
-              <span className="qbuilder-card-step">01</span>
-              <div>
-                <h3>Quotation &amp; Proforma Details</h3>
-                <p>Reference number, validity, packing &amp; forwarding, and payment terms.</p>
-              </div>
-            </header>
-
-            <div className="qbuilder-fields-grid-2">
-              <FormInput
-                name="customRefNo"
-                label="Quotation / Proforma Ref No."
-                value={customRefNo}
-                onChange={(e) => setCustomRefNo(e.target.value)}
-                placeholder={quotationNumber || 'e.g. VP/PRO/DQ/26-27/102 (Optional)'}
-                helperText="Leave blank to use auto sequence number."
-              />
-
-              <FormField label="Quotation Date" htmlFor="qb-date">
-                <input
-                  id="qb-date"
-                  type="date"
-                  value={quotationDate}
-                  onChange={(e) => handleQuotationDateChange(e.target.value)}
-                  className="qbuilder-native-input"
-                />
-              </FormField>
-
-              <FormSelect
-                name="validForLabel"
-                label="Validity (Days)"
-                value={validForLabel}
-                onChange={(e) => handleValidForChange(e.target.value)}
-                options={VALIDITY_DAY_OPTIONS}
-                placeholder="Select or type validity days..."
-                allowCustom
-              />
-
-              <FormField
-                label="Valid Until Date (Auto-Calculated)"
-                htmlFor="qb-valid-until"
-                helperText="Synced automatically from Quotation Date + Validity Days."
-              >
-                <input
-                  id="qb-valid-until"
-                  type="date"
-                  value={validUntil}
-                  readOnly
-                  className="qbuilder-native-input is-readonly"
-                />
-              </FormField>
-
-              <FormInput
-                name="packingPercent"
-                label="Packing & Forwarding (%)"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                value={packingPercent}
-                onChange={(e) => setPackingPercent(e.target.value)}
-                helperText={`Adds ${formatINR(previewTotals.packingAmount)} before GST`}
-              />
-
-              <FormInput
-                name="receivedAmount"
-                label="Received"
-                type="number"
-                min="0"
-                step="0.01"
-                value={receivedAmount}
-                onChange={(e) => setReceivedAmount(e.target.value)}
-                helperText={`Balance: ${formatINR(previewTotals.balanceAmount)}`}
-              />
-            </div>
-
-            <div className="qbuilder-fields-stack">
-              <div className="qbuilder-payment-terms-box">
-                <FormSelect
-                  name="paymentTermsPreset"
-                  label="Payment Terms"
-                  value={
-                    paymentTermsOptions.find(
-                      (opt) => opt.toLowerCase() === String(paymentTerms || '').trim().toLowerCase()
-                    ) || ''
-                  }
-                  onChange={(e) => {
-                    if (e.target.value) setPaymentTerms(e.target.value);
-                  }}
-                  options={paymentTermsOptions.map((term) => ({ value: term, label: term }))}
-                  placeholder="Select saved payment term or customize below..."
-                  searchPlaceholder="Search saved payment terms..."
-                />
-                <div className="qbuilder-payment-custom-row">
-                  <input
-                    id="paymentTerms"
-                    name="paymentTerms"
-                    type="text"
-                    className="qbuilder-native-input"
-                    value={paymentTerms}
-                    onChange={(e) => setPaymentTerms(e.target.value)}
-                    placeholder="Type or customize payment terms..."
-                  />
-                  {paymentTerms.trim() &&
-                  !paymentTermsOptions.some(
-                    (opt) => opt.toLowerCase() === paymentTerms.trim().toLowerCase()
-                  ) ? (
-                    <button
-                      type="button"
-                      className="qbuilder-save-dropdown-btn"
-                      onClick={handleSavePaymentTerm}
-                      disabled={savingPaymentTerm}
-                    >
-                      <Save size={13} />
-                      <span>{savingPaymentTerm ? 'Saving...' : 'Save to Dropdown'}</span>
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              <FormInput
-                name="deliveryTime"
-                label="Delivery Time"
-                value={deliveryTime}
-                onChange={(e) => setDeliveryTime(e.target.value)}
-              />
-
-              <div className="qbuilder-logo-box">
-                <div className="qbuilder-logo-preview">
-                  <img
-                    src={
-                      customLogoPath || activeCompany?.logoPath
-                        ? resolveAssetUrl(customLogoPath || activeCompany.logoPath)
-                        : vishwakarmaLogo
-                    }
-                    alt={activeCompany?.name || 'Brand Logo'}
-                  />
-                </div>
-                <div className="qbuilder-logo-controls">
-                  <span className="qbuilder-logo-label">
-                    <Image size={13} />
-                    <span>Header Brand &amp; Logo Option</span>
-                  </span>
-                  <div className="qbuilder-logo-modes">
-                    {[
-                      { key: 'logo', label: 'Logo' }
-                    ].map((opt) => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        className={`qbuilder-logo-mode-btn ${
-                          logoDisplay === opt.key ? 'is-active' : ''
-                        }`}
-                        onClick={() => setLogoDisplay(opt.key)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    {canEditCompany && (
-                      <label className="qbuilder-logo-upload-btn">
-                        <Upload size={12} />
-                        <span>{uploadingLogo ? 'Uploading...' : 'Upload Logo'}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                          hidden
-                          disabled={uploadingLogo}
-                          onChange={handleLogoUploadInBuilder}
-                        />
-                      </label>
-                    )}
+          {/* STEP 1: Customer / Lead Selection & Basic Quote Info */}
+          {activeStep === 1 && (
+            <>
+              <section className="qbuilder-card">
+                <header className="qbuilder-card-head">
+                  <span className="qbuilder-card-step">01</span>
+                  <div style={{ flex: 1 }}>
+                    <h3>Select Lead / Customer *</h3>
+                    <p>
+                      Pick the enquiry Lead — buyer name, GSTIN, address &amp; state auto-fill
+                      automatically.
+                    </p>
                   </div>
+                  {(leadId || customerSnapshot.customerName) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      icon={Pencil}
+                      onClick={() => setEditBuyerDetails((v) => !v)}
+                    >
+                      {editBuyerDetails ? 'Hide Details' : 'Edit Buyer Details'}
+                    </Button>
+                  )}
+                </header>
+
+                <FormSelect
+                  name="leadId"
+                  label="Select Lead *"
+                  icon={Target}
+                  value={leadId}
+                  onChange={(e) => handleSelectLead(e.target.value)}
+                  options={leadOptions}
+                  placeholder="Search & pick a Lead..."
+                  searchPlaceholder="Search by lead no, company or person..."
+                  required
+                  helperText={
+                    isEditMode && !leadId && customerId
+                      ? 'Legacy quotation linked to Customer — optionally select a Lead above to attach.'
+                      : 'All quotations must be linked to an enquiry Lead.'
+                  }
+                />
+
+                {(leadId || customerSnapshot.customerName) && !editBuyerDetails && (
+                  <div className="qbuilder-buyer-summary">
+                    <div>
+                      <strong>{customerSnapshot.customerName || '—'}</strong>
+                      <span>
+                        Attn: {customerSnapshot.contactPerson || '—'} &bull;{' '}
+                        {customerSnapshot.mobileNumber || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span>
+                        {[customerSnapshot.address, customerSnapshot.state]
+                          .filter(Boolean)
+                          .join(', ') || 'No address'}
+                      </span>
+                      <small>GSTIN: {customerSnapshot.gstNumber || 'Not provided'}</small>
+                    </div>
+                  </div>
+                )}
+
+                {editBuyerDetails && (
+                  <>
+                    <div className="qbuilder-fields-grid-2">
+                      <FormInput
+                        name="snapName"
+                        label="Consignee Name (M/S.)"
+                        value={customerSnapshot.customerName}
+                        onChange={handleSnapshotChange('customerName')}
+                        placeholder="M/S. Company Name"
+                      />
+
+                      <FormInput
+                        name="snapAttn"
+                        label="Kind Attn (Contact Person)"
+                        value={customerSnapshot.contactPerson}
+                        onChange={handleSnapshotChange('contactPerson')}
+                        placeholder="Contact Person"
+                      />
+
+                      <FormInput
+                        name="snapPhone"
+                        label="Mobile Number"
+                        value={customerSnapshot.mobileNumber}
+                        onChange={handleSnapshotChange('mobileNumber')}
+                        placeholder="+91-..."
+                      />
+
+                      <FormInput
+                        name="snapEmail"
+                        label="Buyer Email"
+                        value={customerSnapshot.email}
+                        onChange={handleSnapshotChange('email')}
+                        placeholder="buyer@company.com"
+                      />
+
+                      <FormInput
+                        name="snapGst"
+                        label="Buyer GST No."
+                        value={customerSnapshot.gstNumber}
+                        onChange={handleSnapshotChange('gstNumber')}
+                        placeholder="Optional 15-char GSTIN"
+                        maxLength={15}
+                      />
+
+                      <FormSelect
+                        name="snapState"
+                        label="Buyer State (GST Calculation)"
+                        value={customerSnapshot.state}
+                        onChange={(e) =>
+                          setCustomerSnapshot((prev) => ({ ...prev, state: e.target.value }))
+                        }
+                        options={INDIAN_STATES}
+                        placeholder="Select state..."
+                      />
+                    </div>
+
+                    <FormTextarea
+                      name="snapAddress"
+                      label="Consignee Address"
+                      value={customerSnapshot.address}
+                      onChange={handleSnapshotChange('address')}
+                      placeholder="Plot / Industrial area, City, Pincode"
+                      rows={2}
+                    />
+                  </>
+                )}
+              </section>
+
+              <section className="qbuilder-card">
+                <header className="qbuilder-card-head">
+                  <span className="qbuilder-card-step">02</span>
+                  <div>
+                    <h3>Quotation Date &amp; Validity</h3>
+                    <p>Reference number is auto-generated unless you enter a custom one.</p>
+                  </div>
+                </header>
+
+                <div className="qbuilder-fields-grid-2">
+                  <FormField label="Quotation Date" htmlFor="qb-date">
+                    <input
+                      id="qb-date"
+                      type="date"
+                      value={quotationDate}
+                      onChange={(e) => handleQuotationDateChange(e.target.value)}
+                      className="qbuilder-native-input"
+                    />
+                  </FormField>
+
+                  <FormSelect
+                    name="validForLabel"
+                    label="Validity (Days)"
+                    value={validForLabel}
+                    onChange={(e) => handleValidForChange(e.target.value)}
+                    options={VALIDITY_DAY_OPTIONS}
+                    placeholder="Select or type validity days..."
+                    allowCustom
+                  />
+
+                  <FormInput
+                    name="customRefNo"
+                    label="Custom Ref No. (Optional)"
+                    value={customRefNo}
+                    onChange={(e) => setCustomRefNo(e.target.value)}
+                    placeholder={quotationNumber || 'Auto-generated if blank'}
+                  />
+
+                  <FormField label="Valid Until Date" htmlFor="qb-valid-until">
+                    <input
+                      id="qb-valid-until"
+                      type="date"
+                      value={validUntil}
+                      readOnly
+                      className="qbuilder-native-input is-readonly"
+                    />
+                  </FormField>
                 </div>
-              </div>
-            </div>
-          </section>
+              </section>
+            </>
+          )}
 
-          {/* Card 2: Consignee / Recipient (Lead Only) */}
-          <section className="qbuilder-card">
-            <header className="qbuilder-card-head">
-              <span className="qbuilder-card-step">02</span>
-              <div style={{ flex: 1 }}>
-                <h3>Consignee / Lead Selection *</h3>
-                <p>
-                  Select the enquiry from <strong>Leads</strong> — buyer name, GSTIN, address &amp;
-                  state auto-fill from the Lead and linked Contact.
-                </p>
-              </div>
-            </header>
-
-            <FormSelect
-              name="leadId"
-              label="Select Lead *"
-              icon={Target}
-              value={leadId}
-              onChange={(e) => handleSelectLead(e.target.value)}
-              options={leadOptions}
-              placeholder="Search & pick a Lead..."
-              searchPlaceholder="Search by lead no, company or person..."
-              required
-              helperText={
-                isEditMode && !leadId && customerId
-                  ? 'Legacy quotation linked to Customer — optionally select a Lead above to attach.'
-                  : 'All quotations must be linked to an enquiry Lead.'
-              }
-            />
-
-            <div className="qbuilder-fields-grid-2">
-              <FormInput
-                name="snapName"
-                label="Consignee Name (M/S.)"
-                value={customerSnapshot.customerName}
-                onChange={handleSnapshotChange('customerName')}
-                placeholder="M/S. Company Name"
-              />
-
-              <FormInput
-                name="snapAttn"
-                label="Kind Attn (Contact Person)"
-                value={customerSnapshot.contactPerson}
-                onChange={handleSnapshotChange('contactPerson')}
-                placeholder="Contact Person"
-              />
-
-              <FormInput
-                name="snapPhone"
-                label="Mobile Number"
-                value={customerSnapshot.mobileNumber}
-                onChange={handleSnapshotChange('mobileNumber')}
-                placeholder="+91-..."
-              />
-
-              <FormInput
-                name="snapEmail"
-                label="Buyer Email"
-                value={customerSnapshot.email}
-                onChange={handleSnapshotChange('email')}
-                placeholder="buyer@company.com"
-              />
-
-              <FormInput
-                name="snapGst"
-                label="Buyer GST No."
-                value={customerSnapshot.gstNumber}
-                onChange={handleSnapshotChange('gstNumber')}
-                placeholder="Optional 15-char GSTIN"
-                maxLength={15}
-              />
-
-              <FormSelect
-                name="snapState"
-                label="Buyer State (GST Calculation)"
-                value={customerSnapshot.state}
-                onChange={(e) =>
-                  setCustomerSnapshot((prev) => ({ ...prev, state: e.target.value }))
-                }
-                options={INDIAN_STATES}
-                placeholder="Select state..."
-              />
-            </div>
-
-            <FormTextarea
-              name="snapAddress"
-              label="Consignee Address"
-              value={customerSnapshot.address}
-              onChange={handleSnapshotChange('address')}
-              placeholder="Plot / Industrial area, City, Pincode"
-              rows={2}
-            />
-          </section>
-
-          {/* Card 3: Particulars / Technical Goods Description */}
+          {/* STEP 2: Particulars / Technical Goods Description */}
+          {activeStep === 2 && (
           <section className="qbuilder-card">
             <header className="qbuilder-card-head qbuilder-items-head">
               <div className="qbuilder-head-left">
-                <span className="qbuilder-card-step">03</span>
+                <span className="qbuilder-card-step">02</span>
                 <div>
                   <h3>Particulars &amp; Technical Specifications ({items.length})</h3>
                   <p>Pick from catalog or add custom lines with detailed machine specs.</p>
@@ -1340,12 +1305,43 @@ export default function QuotationFormPage() {
                       </button>
                     </div>
 
+                    <div className="qbuilder-fields-grid-2">
+                      <FormInput
+                        name={`item-diameter-${idx}`}
+                        label="Diameter (mm)"
+                        value={row.diameter || ''}
+                        onChange={(e) =>
+                          handleItemHeadingMetaChange(idx, 'diameter', e.target.value)
+                        }
+                        placeholder="e.g. 45, 65, 110"
+                      />
+
+                      <FormSelect
+                        name={`item-heading-type-${idx}`}
+                        label="Main Heading Type"
+                        value={
+                          row.headingType
+                            ? buildDiameterHeading(
+                                row.diameter || DEFAULT_DIAMETER,
+                                row.headingType
+                              )
+                            : ''
+                        }
+                        onChange={(e) =>
+                          handleItemHeadingMetaChange(idx, 'headingType', e.target.value)
+                        }
+                        options={getMainHeadingOptions(row.diameter || DEFAULT_DIAMETER)}
+                        placeholder="Select main heading..."
+                        allowCustom
+                      />
+                    </div>
+
                     <FormInput
                       name={`item-name-${idx}`}
                       label="Item / Product Title"
                       value={row.productName}
                       onChange={(e) => handleItemChange(idx, 'productName', e.target.value)}
-                      placeholder="e.g. 65MM PLAIN SCREW BARREL SET"
+                      placeholder="e.g. Ø45MM SCREW BARREL SET"
                       required
                     />
 
@@ -1457,294 +1453,550 @@ export default function QuotationFormPage() {
               })}
             </div>
           </section>
+          )}
 
-          {/* Card 4: Commercial Terms & Signatory */}
-          <section className="qbuilder-card">
-            <header className="qbuilder-card-head qbuilder-items-head">
-              <div className="qbuilder-head-left">
-                <span className="qbuilder-card-step">04</span>
-                <div>
-                  <h3>Commercial Terms, Signatory &amp; Notes</h3>
-                  <p>Shown on Page 2 along with Company Bank Details.</p>
+          {/* STEP 3: Payment, Commercial Terms & Master Settings */}
+          {activeStep === 3 && (
+            <>
+              <section className="qbuilder-card">
+                <header className="qbuilder-card-head">
+                  <span className="qbuilder-card-step">03</span>
+                  <div>
+                    <h3>Payment, Delivery &amp; Charges</h3>
+                    <p>Configure payment schedule, delivery lead time, and packing charges.</p>
+                  </div>
+                </header>
+
+                <div className="qbuilder-fields-stack">
+                  <div className="qbuilder-payment-terms-box">
+                    <FormSelect
+                      name="paymentTermsPreset"
+                      label="Payment Terms"
+                      value={
+                        paymentTermsOptions.find(
+                          (opt) =>
+                            opt.toLowerCase() === String(paymentTerms || '').trim().toLowerCase()
+                        ) || ''
+                      }
+                      onChange={(e) => {
+                        if (e.target.value) setPaymentTerms(e.target.value);
+                      }}
+                      options={paymentTermsOptions.map((term) => ({ value: term, label: term }))}
+                      placeholder="Select saved payment term or customize below..."
+                      searchPlaceholder="Search saved payment terms..."
+                    />
+                    <div className="qbuilder-payment-custom-row">
+                      <input
+                        id="paymentTerms"
+                        name="paymentTerms"
+                        type="text"
+                        className="qbuilder-native-input"
+                        value={paymentTerms}
+                        onChange={(e) => setPaymentTerms(e.target.value)}
+                        placeholder="Type or customize payment terms..."
+                      />
+                      {paymentTerms.trim() &&
+                      !paymentTermsOptions.some(
+                        (opt) => opt.toLowerCase() === paymentTerms.trim().toLowerCase()
+                      ) ? (
+                        <button
+                          type="button"
+                          className="qbuilder-save-dropdown-btn"
+                          onClick={handleSavePaymentTerm}
+                          disabled={savingPaymentTerm}
+                        >
+                          <Save size={13} />
+                          <span>{savingPaymentTerm ? 'Saving...' : 'Save to Dropdown'}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="qbuilder-fields-grid-3">
+                    <FormInput
+                      name="deliveryTime"
+                      label="Delivery Time"
+                      value={deliveryTime}
+                      onChange={(e) => setDeliveryTime(e.target.value)}
+                    />
+
+                    <FormInput
+                      name="packingPercent"
+                      label="Packing & Forwarding (%)"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={packingPercent}
+                      onChange={(e) => setPackingPercent(e.target.value)}
+                      helperText={`Adds ${formatINR(previewTotals.packingAmount)} before GST`}
+                    />
+
+                    <FormInput
+                      name="receivedAmount"
+                      label="Advance / Received (INR)"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={receivedAmount}
+                      onChange={(e) => setReceivedAmount(e.target.value)}
+                      helperText={`Balance: ${formatINR(previewTotals.balanceAmount)}`}
+                    />
+                  </div>
                 </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={RotateCcw}
-                onClick={() => setTermsAndConditions(DEFAULT_COMMERCIAL_TERMS)}
-              >
-                Reset Standard Terms
-              </Button>
-            </header>
+              </section>
 
-            <div className="qbuilder-fields-grid-2">
-              <FormInput
-                name="signatoryName"
-                label="Authorized Signatory Name"
-                value={signatoryName}
-                onChange={(e) => setSignatoryName(e.target.value)}
-                placeholder="e.g. Darshan Gajjar"
-              />
-
-              <FormInput
-                name="signatoryPhone"
-                label="Signatory Mob. (Page 2)"
-                value={signatoryPhone}
-                onChange={(e) => setSignatoryPhone(e.target.value)}
-                placeholder="e.g. +91-7202074499"
-              />
-
-              <FormInput
-                name="signatoryEmail"
-                label="Signatory Email (Page 2)"
-                value={signatoryEmail}
-                onChange={(e) => setSignatoryEmail(e.target.value)}
-                placeholder="e.g. info@company.com"
-              />
-
-              <FormInput
-                name="notes"
-                label="Internal Notes (Not printed on PDF)"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional internal note for team / approver"
-              />
-            </div>
-
-            <div className="qbuilder-payment-terms-box">
-              <FormSelect
-                name="commercialTermsTemplate"
-                label="Commercial Terms & Conditions Template (Master Selection)"
-                value={
-                  commercialTermsTemplates.find(
-                    (tpl) =>
-                      String(tpl.value || '').trim() === String(termsAndConditions || '').trim()
-                  )?._id || ''
-                }
-                onChange={(e) => {
-                  const found = commercialTermsTemplates.find(
-                    (tpl) => String(tpl._id) === String(e.target.value)
-                  );
-                  if (found) setTermsAndConditions(found.value || '');
-                }}
-                options={commercialTermsTemplates.map((tpl) => ({
-                  value: tpl._id,
-                  label: tpl.label
-                }))}
-                placeholder="Select saved Commercial T&C from Master or edit freely below..."
-                searchPlaceholder="Search T&C template (Domestic, Export, Spare Parts)..."
-              />
-              <div className="qbuilder-payment-custom-row">
-                <input
-                  type="text"
-                  value={newCommTitle}
-                  onChange={(e) => setNewCommTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleSaveCommercialTemplate();
-                    }
-                  }}
-                  placeholder="Optional: Type a template name to save current T&C to Master..."
-                  className="qbuilder-native-input"
-                />
-                {newCommTitle.trim().length >= 2 && (
-                  <button
-                    type="button"
-                    className="qbuilder-inline-save-btn"
-                    onClick={handleSaveCommercialTemplate}
-                    disabled={savingCommTpl}
+              <section className="qbuilder-card">
+                <header className="qbuilder-card-head qbuilder-items-head">
+                  <div className="qbuilder-head-left">
+                    <span className="qbuilder-card-step">T&amp;C</span>
+                    <div>
+                      <h3>Commercial Terms &amp; Conditions</h3>
+                      <p>Edit each clause cleanly below, or load/save a template from Master.</p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={RotateCcw}
+                    onClick={() => setTermsAndConditions(DEFAULT_COMMERCIAL_TERMS)}
                   >
-                    <Save size={13} />
-                    <span>{savingCommTpl ? 'Saving...' : 'Save to Master'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+                    Reset Standard Terms
+                  </Button>
+                </header>
 
-            <FormTextarea
-              name="termsAndConditions"
-              label="Commercial Terms & Conditions (Page 2)"
-              value={termsAndConditions}
-              onChange={(e) => setTermsAndConditions(e.target.value)}
-              rows={8}
-            />
-
-            <div className="qbuilder-payment-terms-box">
-              <div className="qbuilder-fields-grid-2">
-                <div>
+                <div className="qbuilder-payment-terms-box">
                   <FormSelect
-                    name="closingNoteMaster"
-                    label="Closing Message (Master Selection)"
+                    name="commercialTermsTemplate"
+                    label="Load Commercial T&C Template (Optional)"
                     value={
-                      closingTemplates.find(
-                        (tpl) => String(tpl.value || '').trim() === String(closingNote || '').trim()
-                      )?._id || (String(closingNote || '').trim() ? '__CUSTOM_CLOSING__' : '')
+                      commercialTermsTemplates.find(
+                        (tpl) =>
+                          String(tpl.value || '').trim() ===
+                          String(termsAndConditions || '').trim()
+                      )?._id || ''
                     }
                     onChange={(e) => {
-                      const val = String(e.target.value || '');
-                      if (val === '__CUSTOM_CLOSING__') return;
-                      const found = closingTemplates.find((tpl) => String(tpl._id) === val);
-                      if (found) setClosingNote(found.value || DEFAULT_CLOSING_NOTE);
+                      const found = commercialTermsTemplates.find(
+                        (tpl) => String(tpl._id) === String(e.target.value)
+                      );
+                      if (found) setTermsAndConditions(found.value || '');
                     }}
-                    options={[
-                      ...closingTemplates.map((tpl) => ({
-                        value: tpl._id,
-                        label: tpl.label
-                      })),
-                      ...(String(closingNote || '').trim() &&
-                      !closingTemplates.some(
-                        (tpl) => String(tpl.value || '').trim() === String(closingNote || '').trim()
-                      )
-                        ? [{ value: '__CUSTOM_CLOSING__', label: 'Saved Quote Message (Current)' }]
-                        : [])
-                    ]}
-                    placeholder="Select Closing Message from Master..."
-                    searchPlaceholder="Search closing message (Standard, Export, Spare)..."
+                    options={commercialTermsTemplates.map((tpl) => ({
+                      value: tpl._id,
+                      label: tpl.label
+                    }))}
+                    placeholder="Select saved Commercial T&C from Master or edit below..."
+                    searchPlaceholder="Search T&C template (Domestic, Export, Spare Parts)..."
                   />
-                  <div
-                    style={{
-                      marginTop: '6px',
-                      fontSize: '0.76rem',
-                      color: '#475569',
-                      lineHeight: 1.4,
-                      background: 'rgba(255,255,255,0.75)',
-                      padding: '8px 10px',
-                      borderRadius: '10px',
-                      border: '1px solid rgba(15, 53, 84, 0.08)'
-                    }}
-                  >
-                    {closingNote || DEFAULT_CLOSING_NOTE}
+                  <div className="qbuilder-payment-custom-row">
+                    <input
+                      type="text"
+                      value={newCommTitle}
+                      onChange={(e) => setNewCommTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveCommercialTemplate();
+                        }
+                      }}
+                      placeholder="Optional: Type a template name to save current T&C to Master..."
+                      className="qbuilder-native-input"
+                    />
+                    {newCommTitle.trim().length >= 2 && (
+                      <button
+                        type="button"
+                        className="qbuilder-inline-save-btn"
+                        onClick={handleSaveCommercialTemplate}
+                        disabled={savingCommTpl}
+                      >
+                        <Save size={13} />
+                        <span>{savingCommTpl ? 'Saving...' : 'Save to Master'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div>
-                  {(() => {
-                    const companyDefaultBank = buildBankDetailsSnapshot(
-                      activeCompany?.bankDetails,
-                      activeCompany?.name
-                    );
-                    const bankDropdownItems = [
-                      ...bankTemplates.map((tpl) => ({
-                        value: String(tpl._id),
-                        label: tpl.label || 'Saved Bank Account',
-                        snapshot: parseBankTemplateValue(tpl.value, activeCompany?.name)
-                      })),
-                      {
-                        value: '__COMPANY_DEFAULT__',
-                        label: companyDefaultBank.bankName
-                          ? `Company Default (${companyDefaultBank.bankName})`
-                          : 'Company Default Bank',
-                        snapshot: companyDefaultBank
-                      }
-                    ];
-                    const matchedBank = bankDropdownItems.find(
-                      (item) =>
-                        String(item.snapshot.accountNumber || '').trim() ===
-                          String(bankDetails.accountNumber || '').trim() &&
-                        String(item.snapshot.bankName || '').trim() ===
-                          String(bankDetails.bankName || '').trim() &&
-                        String(item.snapshot.ifscCode || '').trim() ===
-                          String(bankDetails.ifscCode || '').trim()
-                    );
-                    const hasCurrentBank = Boolean(
-                      bankDetails.bankName || bankDetails.accountNumber
-                    );
-                    const finalOptions =
-                      !matchedBank && hasCurrentBank
-                        ? [
-                            ...bankDropdownItems,
-                            {
-                              value: '__SAVED_BANK__',
-                              label: `Saved Quote Bank (${bankDetails.bankName || bankDetails.accountNumber})`,
-                              snapshot: bankDetails
-                            }
-                          ]
-                        : bankDropdownItems;
-                    const selectedBankValue = matchedBank
-                      ? matchedBank.value
-                      : hasCurrentBank
-                        ? '__SAVED_BANK__'
-                        : '__COMPANY_DEFAULT__';
+                <CommercialTermsEditor
+                  value={termsAndConditions}
+                  onChange={setTermsAndConditions}
+                />
+              </section>
 
-                    return (
-                      <>
-                        <FormSelect
-                          name="bankDetailsMaster"
-                          label="Bank Details for Page 2 (Master Selection)"
-                          value={selectedBankValue}
-                          onChange={(e) => {
-                            const found = finalOptions.find(
-                              (opt) => String(opt.value) === String(e.target.value)
-                            );
-                            if (found) setBankDetails(found.snapshot);
-                          }}
-                          options={finalOptions.map((opt) => ({
-                            value: opt.value,
-                            label: opt.label
-                          }))}
-                          placeholder="Select Bank Details from Master..."
-                          searchPlaceholder="Search bank account (HDFC, ICICI, Export...)..."
+              {/* Collapsible Master / Signatory / Bank / Logo Settings */}
+              <section className="qbuilder-card qbuilder-accordion-card">
+                <button
+                  type="button"
+                  className="qbuilder-accordion-trigger"
+                  onClick={() => setShowAdvancedMaster((v) => !v)}
+                >
+                  <div className="qbuilder-head-left">
+                    <span className="qbuilder-card-step">+</span>
+                    <div style={{ textAlign: 'left' }}>
+                      <h3>Signatory, Bank Details, Closing &amp; Logo (Optional)</h3>
+                      <p>Pre-filled from Company Master — click to customize for this quote.</p>
+                    </div>
+                  </div>
+                  {showAdvancedMaster ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                </button>
+
+                {showAdvancedMaster && (
+                  <div className="qbuilder-accordion-body">
+                    <div className="qbuilder-fields-grid-2">
+                      <FormInput
+                        name="signatoryName"
+                        label="Authorized Signatory Name"
+                        value={signatoryName}
+                        onChange={(e) => setSignatoryName(e.target.value)}
+                        placeholder="e.g. Darshan Gajjar"
+                      />
+
+                      <FormInput
+                        name="signatoryPhone"
+                        label="Signatory Mob."
+                        value={signatoryPhone}
+                        onChange={(e) => setSignatoryPhone(e.target.value)}
+                        placeholder="e.g. +91-7202074499"
+                      />
+
+                      <FormInput
+                        name="signatoryEmail"
+                        label="Signatory Email"
+                        value={signatoryEmail}
+                        onChange={(e) => setSignatoryEmail(e.target.value)}
+                        placeholder="e.g. info@company.com"
+                      />
+
+                      <FormInput
+                        name="notes"
+                        label="Internal Notes (Not printed on PDF)"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Optional internal note for team / approver"
+                      />
+                    </div>
+
+                    <div className="qbuilder-logo-box">
+                      <div className="qbuilder-logo-preview">
+                        <img
+                          src={
+                            customLogoPath || activeCompany?.logoPath
+                              ? resolveAssetUrl(customLogoPath || activeCompany.logoPath)
+                              : vishwakarmaLogo
+                          }
+                          alt={activeCompany?.name || 'Brand Logo'}
                         />
-                        <div
-                          className="qbuilder-bank-panel"
-                          style={{ marginTop: '6px', padding: '9px 11px' }}
-                        >
-                          <div className="qbuilder-bank-title" style={{ gap: '8px' }}>
-                            <Landmark size={15} />
-                            <div style={{ fontSize: '0.76rem', lineHeight: 1.45 }}>
-                              <strong style={{ display: 'block', fontSize: '0.78rem' }}>
-                                {bankDetails.accountName || activeCompany?.name || 'Beneficiary'} &bull;{' '}
-                                {bankDetails.bankName || 'Company Bank'}
-                              </strong>
-                              <span style={{ color: '#475569' }}>
-                                A/C: {bankDetails.accountNumber || '—'} &bull; IFSC:{' '}
-                                {bankDetails.ifscCode || '—'}
-                                {bankDetails.branch ? ` • ${bankDetails.branch}` : ''}
-                              </span>
-                            </div>
+                      </div>
+                      <div className="qbuilder-logo-controls">
+                        <span className="qbuilder-logo-label">
+                          <Image size={13} />
+                          <span>Header Brand &amp; Logo Option</span>
+                        </span>
+                        <div className="qbuilder-logo-modes">
+                          {[{ key: 'logo', label: 'Logo' }].map((opt) => (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              className={`qbuilder-logo-mode-btn ${
+                                logoDisplay === opt.key ? 'is-active' : ''
+                              }`}
+                              onClick={() => setLogoDisplay(opt.key)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                          {canEditCompany && (
+                            <label className="qbuilder-logo-upload-btn">
+                              <Upload size={12} />
+                              <span>{uploadingLogo ? 'Uploading...' : 'Upload Logo'}</span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                hidden
+                                disabled={uploadingLogo}
+                                onChange={handleLogoUploadInBuilder}
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="qbuilder-payment-terms-box">
+                      <div className="qbuilder-fields-grid-2">
+                        <div>
+                          <FormSelect
+                            name="closingNoteMaster"
+                            label="Closing Message (Master Selection)"
+                            value={
+                              closingTemplates.find(
+                                (tpl) =>
+                                  String(tpl.value || '').trim() ===
+                                  String(closingNote || '').trim()
+                              )?._id ||
+                              (String(closingNote || '').trim() ? '__CUSTOM_CLOSING__' : '')
+                            }
+                            onChange={(e) => {
+                              const val = String(e.target.value || '');
+                              if (val === '__CUSTOM_CLOSING__') return;
+                              const found = closingTemplates.find(
+                                (tpl) => String(tpl._id) === val
+                              );
+                              if (found) setClosingNote(found.value || DEFAULT_CLOSING_NOTE);
+                            }}
+                            options={[
+                              ...closingTemplates.map((tpl) => ({
+                                value: tpl._id,
+                                label: tpl.label
+                              })),
+                              ...(String(closingNote || '').trim() &&
+                              !closingTemplates.some(
+                                (tpl) =>
+                                  String(tpl.value || '').trim() ===
+                                  String(closingNote || '').trim()
+                              )
+                                ? [
+                                    {
+                                      value: '__CUSTOM_CLOSING__',
+                                      label: 'Saved Quote Message (Current)'
+                                    }
+                                  ]
+                                : [])
+                            ]}
+                            placeholder="Select Closing Message from Master..."
+                            searchPlaceholder="Search closing message (Standard, Export, Spare)..."
+                          />
+                          <div
+                            style={{
+                              marginTop: '6px',
+                              fontSize: '0.76rem',
+                              color: '#475569',
+                              lineHeight: 1.4,
+                              background: 'rgba(255,255,255,0.75)',
+                              padding: '8px 10px',
+                              borderRadius: '10px',
+                              border: '1px solid rgba(15, 53, 84, 0.08)'
+                            }}
+                          >
+                            {closingNote || DEFAULT_CLOSING_NOTE}
                           </div>
                         </div>
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
-              <div
-                style={{
-                  fontSize: '0.74rem',
-                  color: '#64748b',
-                  marginTop: '4px'
-                }}
-              >
-                Manage Bank Accounts &amp; Closing Messages from Master &rarr; Bank &amp; Closing.
-              </div>
-            </div>
-          </section>
-        </div>
 
-        {/* RIGHT: Sticky Fixed Live A4 Document Preview */}
-        <aside className="qbuilder-preview-aside" aria-label="Live A4 quotation preview">
-          <div className="qbuilder-preview-shell">
-            <div className="qbuilder-preview-banner">
-              <span>Live Proforma Preview — Official Layout</span>
-              <span className="qbuilder-preview-badge">
-                <Maximize2 size={12} />
-                {Math.round(zoom * 100)}%
+                        <div>
+                          {(() => {
+                            const companyDefaultBank = buildBankDetailsSnapshot(
+                              activeCompany?.bankDetails,
+                              activeCompany?.name
+                            );
+                            const bankDropdownItems = [
+                              ...bankTemplates.map((tpl) => ({
+                                value: String(tpl._id),
+                                label: tpl.label || 'Saved Bank Account',
+                                snapshot: parseBankTemplateValue(tpl.value, activeCompany?.name)
+                              })),
+                              {
+                                value: '__COMPANY_DEFAULT__',
+                                label: companyDefaultBank.bankName
+                                  ? `Company Default (${companyDefaultBank.bankName})`
+                                  : 'Company Default Bank',
+                                snapshot: companyDefaultBank
+                              }
+                            ];
+                            const matchedBank = bankDropdownItems.find(
+                              (item) =>
+                                String(item.snapshot.accountNumber || '').trim() ===
+                                  String(bankDetails.accountNumber || '').trim() &&
+                                String(item.snapshot.bankName || '').trim() ===
+                                  String(bankDetails.bankName || '').trim() &&
+                                String(item.snapshot.ifscCode || '').trim() ===
+                                  String(bankDetails.ifscCode || '').trim()
+                            );
+                            const hasCurrentBank = Boolean(
+                              bankDetails.bankName || bankDetails.accountNumber
+                            );
+                            const finalOptions =
+                              !matchedBank && hasCurrentBank
+                                ? [
+                                    ...bankDropdownItems,
+                                    {
+                                      value: '__SAVED_BANK__',
+                                      label: `Saved Quote Bank (${bankDetails.bankName || bankDetails.accountNumber})`,
+                                      snapshot: bankDetails
+                                    }
+                                  ]
+                                : bankDropdownItems;
+                            const selectedBankValue = matchedBank
+                              ? matchedBank.value
+                              : hasCurrentBank
+                                ? '__SAVED_BANK__'
+                                : '__COMPANY_DEFAULT__';
+
+                            return (
+                              <>
+                                <FormSelect
+                                  name="bankDetailsMaster"
+                                  label="Bank Details (Master Selection)"
+                                  value={selectedBankValue}
+                                  onChange={(e) => {
+                                    const found = finalOptions.find(
+                                      (opt) => String(opt.value) === String(e.target.value)
+                                    );
+                                    if (found) setBankDetails(found.snapshot);
+                                  }}
+                                  options={finalOptions.map((opt) => ({
+                                    value: opt.value,
+                                    label: opt.label
+                                  }))}
+                                  placeholder="Select Bank Details from Master..."
+                                  searchPlaceholder="Search bank account (HDFC, ICICI, Export...)..."
+                                />
+                                <div
+                                  className="qbuilder-bank-panel"
+                                  style={{ marginTop: '6px', padding: '9px 11px' }}
+                                >
+                                  <div className="qbuilder-bank-title" style={{ gap: '8px' }}>
+                                    <Landmark size={15} />
+                                    <div style={{ fontSize: '0.76rem', lineHeight: 1.45 }}>
+                                      <strong style={{ display: 'block', fontSize: '0.78rem' }}>
+                                        {bankDetails.accountName ||
+                                          activeCompany?.name ||
+                                          'Beneficiary'}{' '}
+                                        &bull; {bankDetails.bankName || 'Company Bank'}
+                                      </strong>
+                                      <span style={{ color: '#475569' }}>
+                                        A/C: {bankDetails.accountNumber || '—'} &bull; IFSC:{' '}
+                                        {bankDetails.ifscCode || '—'}
+                                        {bankDetails.branch ? ` • ${bankDetails.branch}` : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {/* Step Footer Navigation & Live Totals Summary */}
+          <div className="qbuilder-step-footer">
+            <div className="qbuilder-step-totals">
+              <span>
+                Taxable: <strong>{formatINR(previewTotals.totalTaxableAmount || 0)}</strong>
+              </span>
+              <span>
+                GST: <strong>{formatINR(previewTotals.totalGstAmount || 0)}</strong>
+              </span>
+              <span className="qbuilder-step-grand">
+                Total: <strong>{formatINR(previewTotals.grandTotal || 0)}</strong>
               </span>
             </div>
 
-            <div className="qbuilder-preview-viewport">
-              <QuotationDocumentPreview
-                quotation={livePreviewDocument}
-                zoom={zoom}
-                showPageBreak={showPage2}
-              />
+            <div className="qbuilder-step-nav-btns">
+              {activeStep > 1 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon={ArrowLeft}
+                  onClick={() => setActiveStep((s) => Math.max(1, s - 1))}
+                >
+                  Previous
+                </Button>
+              )}
+
+              {activeStep < 3 ? (
+                <Button
+                  type="button"
+                  onClick={() => setActiveStep((s) => Math.min(3, s + 1))}
+                >
+                  <span>
+                    {activeStep === 1 ? 'Next: Products & Specs' : 'Next: Terms & Finish'}
+                  </span>
+                  <ArrowRight size={15} />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  icon={Save}
+                  loading={savingMode === 'DRAFT' || savingMode === 'SAVE'}
+                  disabled={Boolean(savingMode)}
+                  onClick={() => handleSave(isEditMode ? undefined : 'DRAFT')}
+                >
+                  {isEditMode ? 'Save Changes' : 'Save Draft'}
+                </Button>
+              )}
             </div>
           </div>
-        </aside>
+        </div>
       </div>
+
+      {/* Toggleable Live A4 Document Preview Drawer (portaled above sidebar/topbar) */}
+      {showPreviewDrawer &&
+        createPortal(
+          <div
+            className="qbuilder-drawer-backdrop"
+            onClick={() => setShowPreviewDrawer(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Live A4 quotation preview"
+          >
+            <div className="qbuilder-drawer-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="qbuilder-preview-banner">
+                <span>Live Proforma Preview — Official Layout</span>
+                <div className="qbuilder-drawer-tools">
+                  <button
+                    type="button"
+                    className={`qbuilder-page-toggle ${showPage2 ? 'is-active' : ''}`}
+                    onClick={() => setShowPage2((prev) => !prev)}
+                  >
+                    {showPage2 ? 'All Pages' : 'Page 1 Only'}
+                  </button>
+                  <div className="qbuilder-zoom-controls">
+                    <button
+                      type="button"
+                      className="qbuilder-zoom-btn"
+                      onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.08).toFixed(2))))}
+                      aria-label="Zoom out"
+                    >
+                      <ZoomOut size={14} />
+                    </button>
+                    <span className="qbuilder-zoom-val">{Math.round(zoom * 100)}%</span>
+                    <button
+                      type="button"
+                      className="qbuilder-zoom-btn"
+                      onClick={() => setZoom((z) => Math.min(1.05, Number((z + 0.08).toFixed(2))))}
+                      aria-label="Zoom in"
+                    >
+                      <ZoomIn size={14} />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="qbuilder-drawer-close"
+                    onClick={() => setShowPreviewDrawer(false)}
+                    aria-label="Close preview"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="qbuilder-preview-viewport">
+                <QuotationDocumentPreview
+                  quotation={livePreviewDocument}
+                  zoom={zoom}
+                  showPageBreak={showPage2}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

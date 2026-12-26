@@ -4,6 +4,7 @@ import {
   BarChart3,
   BellRing,
   BookUser,
+  Briefcase,
   Building2,
   ChevronDown,
   ClipboardList,
@@ -11,7 +12,6 @@ import {
   FileCheck2,
   FileText,
   FolderKanban,
-  GitBranch,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -38,13 +38,16 @@ import './Sidebar.css';
 
 const MAIN_NAV_ITEMS = [
   { label: 'Dashboard', to: ROUTES.HOME, icon: LayoutDashboard, module: MODULES.DASHBOARD },
-  { label: 'Contacts', to: ROUTES.CONTACTS, icon: BookUser, module: MODULES.CONTACTS },
-  { label: 'Leads', to: ROUTES.LEADS, icon: UserCheck, module: MODULES.LEADS },
-  { label: 'Lead Pipeline', to: ROUTES.LEAD_PIPELINE, icon: GitBranch, module: MODULES.LEADS },
-  { label: 'Customers', to: ROUTES.CUSTOMERS, icon: Users, module: MODULES.CUSTOMERS },
-  { label: 'Follow-ups', to: ROUTES.FOLLOW_UPS, icon: BellRing, module: MODULES.FOLLOW_UPS },
-  { label: 'Quotations', to: ROUTES.QUOTATIONS, icon: FileText, module: MODULES.QUOTATIONS },
-  { label: 'Orders', to: ROUTES.ORDERS, icon: ClipboardList, module: MODULES.ORDERS }
+  { label: 'Contact Master', to: ROUTES.CONTACTS, icon: BookUser, module: MODULES.CONTACTS }
+];
+
+const SALES_NAV_ITEMS = [
+  { label: 'Lead Management', to: ROUTES.LEADS, icon: UserCheck, module: MODULES.LEADS },
+  { label: 'Quotation Management', to: ROUTES.QUOTATIONS, icon: FileText, module: MODULES.QUOTATIONS },
+  { label: 'Followup Management', to: ROUTES.FOLLOW_UPS, icon: BellRing, module: MODULES.FOLLOW_UPS },
+  { label: 'Order Management', to: ROUTES.ORDERS, icon: ClipboardList, module: MODULES.ORDERS },
+  { label: 'Customer List', to: ROUTES.CUSTOMERS, icon: Users, module: MODULES.CUSTOMERS },
+  { label: 'Sales Report', to: ROUTES.REPORTS, icon: BarChart3, module: MODULES.REPORTS }
 ];
 
 const MASTER_NAV_ITEMS = [
@@ -77,8 +80,7 @@ const MASTER_NAV_ITEMS = [
     icon: MessageCircle,
     roles: [ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN, ROLES.MANAGER]
   },
-  { label: 'Users & Access', to: ROUTES.USERS, icon: ShieldCheck, module: MODULES.USERS },
-  { label: 'Reports', to: ROUTES.REPORTS, icon: BarChart3, module: MODULES.REPORTS }
+  { label: 'Users & Access', to: ROUTES.USERS, icon: ShieldCheck, module: MODULES.USERS }
 ];
 
 export default function Sidebar({ isOpen, onClose, onExpand }) {
@@ -96,7 +98,19 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
   };
 
   const visibleMainItems = MAIN_NAV_ITEMS.filter(canViewItem);
+  const visibleSalesItems = SALES_NAV_ITEMS.filter(canViewItem);
   const visibleMasterItems = MASTER_NAV_ITEMS.filter(canViewItem);
+
+  const hasActiveSalesChild = useMemo(
+    () =>
+      visibleSalesItems.some(
+        (item) =>
+          pathname === item.to ||
+          pathname.startsWith(`${item.to}/`) ||
+          (item.to === ROUTES.LEADS && pathname === ROUTES.LEAD_PIPELINE)
+      ),
+    [visibleSalesItems, pathname]
+  );
 
   const hasActiveMasterChild = useMemo(
     () =>
@@ -106,7 +120,14 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
     [visibleMasterItems, pathname]
   );
 
+  const [salesOpen, setSalesOpen] = useState(hasActiveSalesChild);
   const [masterOpen, setMasterOpen] = useState(hasActiveMasterChild);
+
+  useEffect(() => {
+    if (hasActiveSalesChild) {
+      setSalesOpen(true);
+    }
+  }, [hasActiveSalesChild]);
 
   useEffect(() => {
     if (hasActiveMasterChild) {
@@ -124,6 +145,15 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
     if (window.innerWidth <= 960) {
       onClose();
     }
+  };
+
+  const handleToggleSales = () => {
+    if (!isOpen) {
+      onExpand?.();
+      setSalesOpen(true);
+      return;
+    }
+    setSalesOpen((prev) => !prev);
   };
 
   const handleToggleMaster = () => {
@@ -204,7 +234,7 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
               <NavLink
                 key={to}
                 to={to}
-                end={to === ROUTES.HOME || to === ROUTES.LEADS}
+                end={to === ROUTES.HOME}
                 onClick={handleNavClick}
                 title={!isOpen ? label : undefined}
                 className={({ isActive }) =>
@@ -217,6 +247,52 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
                 <span className="sidebar-nav-label">{label}</span>
               </NavLink>
             ))}
+
+            {visibleSalesItems.length > 0 && (
+              <div className="sidebar-sales-section">
+                <button
+                  type="button"
+                  className={`sidebar-nav-link sidebar-master-trigger ${
+                    hasActiveSalesChild ? 'has-active-child' : ''
+                  } ${salesOpen && isOpen ? 'is-expanded' : ''}`}
+                  onClick={handleToggleSales}
+                  aria-expanded={salesOpen && isOpen}
+                  title={!isOpen ? 'Sales Master' : undefined}
+                >
+                  <span className="sidebar-nav-icon">
+                    <Briefcase size={18} strokeWidth={2} />
+                  </span>
+                  <span className="sidebar-nav-label">Sales Master</span>
+                  <span className="sidebar-master-chevron" aria-hidden="true">
+                    <ChevronDown size={15} />
+                  </span>
+                </button>
+
+                {isOpen && salesOpen && (
+                  <div className="sidebar-master-submenu" role="group" aria-label="Sales Master pages">
+                    {visibleSalesItems.map(({ label, to, icon: Icon }) => (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        onClick={handleNavClick}
+                        className={({ isActive }) =>
+                          `sidebar-master-link ${
+                            isActive || (to === ROUTES.LEADS && pathname === ROUTES.LEAD_PIPELINE)
+                              ? 'is-active'
+                              : ''
+                          }`
+                        }
+                      >
+                        <span className="sidebar-master-icon">
+                          <Icon size={16} strokeWidth={2} />
+                        </span>
+                        <span className="sidebar-master-label">{label}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {visibleMasterItems.length > 0 && (
@@ -228,19 +304,19 @@ export default function Sidebar({ isOpen, onClose, onExpand }) {
                 } ${masterOpen && isOpen ? 'is-expanded' : ''}`}
                 onClick={handleToggleMaster}
                 aria-expanded={masterOpen && isOpen}
-                title={!isOpen ? 'Master' : undefined}
+                title={!isOpen ? 'CRM Master' : undefined}
               >
                 <span className="sidebar-nav-icon">
                   <FolderKanban size={18} strokeWidth={2} />
                 </span>
-                <span className="sidebar-nav-label">Master</span>
+                <span className="sidebar-nav-label">CRM Master</span>
                 <span className="sidebar-master-chevron" aria-hidden="true">
                   <ChevronDown size={15} />
                 </span>
               </button>
 
               {isOpen && masterOpen && (
-                <div className="sidebar-master-submenu" role="group" aria-label="Master pages">
+                <div className="sidebar-master-submenu" role="group" aria-label="CRM Master pages">
                   {visibleMasterItems.map(({ label, to, icon: Icon }) => (
                     <NavLink
                       key={to}

@@ -77,7 +77,7 @@ export default function CustomerFormPage() {
       setLoading(true);
       try {
         const [labelList, employeeList, profileData] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'CUSTOMER' }).catch(() => []),
           canAssign || actor?.role !== ROLES.SALES_EMPLOYEE
             ? userService.listCompanyEmployees(activeCompany._id).catch(() => [])
             : Promise.resolve([]),

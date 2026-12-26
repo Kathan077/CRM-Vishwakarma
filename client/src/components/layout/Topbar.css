@@ -88,6 +88,8 @@
   gap: 6px;
   padding-left: 2px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -308,7 +310,7 @@
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1440px) {
   .topbar-crumb-root,
   .topbar-crumb-sep {
     display: none;
@@ -342,5 +344,56 @@
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .crm-topbar {
+    height: 52px;
+    gap: 5px;
+    padding: 0 8px;
+    border-radius: 14px;
+  }
+
+  .topbar-left {
+    flex: 0 0 auto;
+  }
+
+  .topbar-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .topbar-menu-btn,
+  .topbar-password-icon-btn,
+  .topbar-logout-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .topbar-profile-card {
+    height: 32px;
+    padding: 0 3px;
+    border-radius: 9px;
+  }
+
+  .topbar-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 0.7rem;
+  }
+
+  .topbar-wa-pill {
+    height: 32px;
+    padding: 0 7px;
+    gap: 4px;
+    border-radius: 9px;
+  }
+
+  .topbar-wa-pill > span:last-child {
+    display: none;
   }
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const createLabelSchema = z.object({
   name: z.string().trim().min(1, 'Label name is required').max(40, 'Max 40 characters'),
+  scope: z.enum(['CONTACT', 'LEAD', 'CUSTOMER', 'ALL']).optional().default('CONTACT'),
   color: z
     .string()
     .trim()

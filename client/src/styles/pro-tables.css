@@ -435,3 +435,41 @@ table.matrix-table thead th:first-child,
 table.matrix-table tbody td:first-child {
   text-align: left;
 }
+
+@media (max-width: 768px) {
+  :is(
+    table.contacts-table,
+    table.customers-table,
+    table.leads-table,
+    table.quotations-table,
+    table.orders-table,
+    table.odetail-items-table,
+    table.products-table,
+    table.users-table,
+    table.geo-table,
+    table.reports-table,
+    table.creport-table,
+    table.crm-table
+  ) thead th {
+    padding: 10px 10px;
+    font-size: 0.68rem;
+  }
+
+  :is(
+    table.contacts-table,
+    table.customers-table,
+    table.leads-table,
+    table.quotations-table,
+    table.orders-table,
+    table.odetail-items-table,
+    table.products-table,
+    table.users-table,
+    table.geo-table,
+    table.reports-table,
+    table.creport-table,
+    table.crm-table
+  ) tbody td {
+    padding: 10px 10px;
+    font-size: 0.78rem;
+  }
+}

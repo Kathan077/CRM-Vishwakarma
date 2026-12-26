@@ -118,3 +118,15 @@
   gap: 10px;
 }
 
+
+@media (max-width: 540px) {
+  .crm-confirm-dialog {
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  .crm-confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

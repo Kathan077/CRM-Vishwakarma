@@ -22,6 +22,7 @@ import Loader from '../../components/common/Loader.jsx';
 import SearchBar from '../../components/common/SearchBar.jsx';
 import FormField from '../../components/forms/FormField.jsx';
 import FormInput from '../../components/forms/FormInput.jsx';
+import FormSelect from '../../components/forms/FormSelect.jsx';
 import FormTextarea from '../../components/forms/FormTextarea.jsx';
 import VerticalForm, { VerticalFormSection } from '../../components/forms/VerticalForm.jsx';
 import PageHeader from '../../components/layout/PageHeader.jsx';
@@ -45,8 +46,23 @@ const PRESET_COLORS = [
   '#475569'
 ];
 
+const SCOPE_OPTIONS = [
+  { value: 'CONTACT', label: 'Contacts' },
+  { value: 'LEAD', label: 'Leads' },
+  { value: 'CUSTOMER', label: 'Customers' },
+  { value: 'ALL', label: 'All Modules' }
+];
+
+const SCOPE_LABELS = {
+  CONTACT: 'Contacts',
+  LEAD: 'Leads',
+  CUSTOMER: 'Customers',
+  ALL: 'All Modules'
+};
+
 const INITIAL_FORM = {
   name: '',
+  scope: 'CONTACT',
   color: '#2563EB',
   description: '',
   isActive: true
@@ -69,6 +85,7 @@ export default function LabelsPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [scopeFilter, setScopeFilter] = useState('');
 
   const [editingLabel, setEditingLabel] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -116,6 +133,7 @@ export default function LabelsPage() {
     setEditingLabel(label);
     setForm({
       name: label.name || '',
+      scope: label.scope || 'CONTACT',
       color: label.color || '#2563EB',
       description: label.description || '',
       isActive: label.isActive !== false
@@ -159,6 +177,7 @@ export default function LabelsPage() {
     try {
       const payload = {
         name: form.name.trim(),
+        scope: form.scope || 'CONTACT',
         color: form.color.trim().toUpperCase(),
         description: form.description.trim()
       };
@@ -207,6 +226,8 @@ export default function LabelsPage() {
   const filteredLabels = useMemo(() => {
     const query = search.trim().toLowerCase();
     return labels.filter((item) => {
+      const itemScope = item.scope || 'CONTACT';
+      if (scopeFilter && itemScope !== scopeFilter) return false;
       if (statusFilter === 'true' && !item.isActive) return false;
       if (statusFilter === 'false' && item.isActive) return false;
       if (!query) return true;
@@ -215,7 +236,7 @@ export default function LabelsPage() {
         (item.description || '').toLowerCase().includes(query)
       );
     });
-  }, [labels, search, statusFilter]);
+  }, [labels, search, statusFilter, scopeFilter]);
 
   const activeCount = useMemo(
     () => labels.filter((item) => item.isActive).length,
@@ -223,7 +244,7 @@ export default function LabelsPage() {
   );
 
   const showEditor = editingLabel ? canEdit : canAdd;
-  const hasFilters = Boolean(search.trim() || statusFilter !== '');
+  const hasFilters = Boolean(search.trim() || statusFilter !== '' || scopeFilter !== '');
 
   const statusOptions = [
     { value: '', label: 'All Statuses' },
@@ -291,6 +312,16 @@ export default function LabelsPage() {
                     required
                     helperText="Max 40 characters. Must be unique inside this company."
                     error={errors.name}
+                  />
+
+                  <FormSelect
+                    name="scope"
+                    label="Applies To (Module)"
+                    icon={Tags}
+                    value={form.scope}
+                    onChange={handleField('scope')}
+                    options={SCOPE_OPTIONS}
+                    required
                   />
 
                   <FormField
@@ -396,6 +427,15 @@ export default function LabelsPage() {
 
               <div className="labels-toolbar-filters">
                 <GlassSelect
+                  icon={Tags}
+                  value={scopeFilter}
+                  onChange={setScopeFilter}
+                  options={[{ value: '', label: 'All Modules' }, ...SCOPE_OPTIONS]}
+                  align="right"
+                  ariaLabel="Filter labels by module"
+                />
+
+                <GlassSelect
                   icon={Activity}
                   value={statusFilter}
                   onChange={setStatusFilter}
@@ -411,6 +451,7 @@ export default function LabelsPage() {
                     onClick={() => {
                       setSearch('');
                       setStatusFilter('');
+                      setScopeFilter('');
                     }}
                   >
                     <RotateCcw size={13} />
@@ -480,7 +521,9 @@ export default function LabelsPage() {
                       </p>
 
                       <div className="label-card-footer">
-                        <span className="label-hex-pill">{item.color || '#2563EB'}</span>
+                        <span className="label-hex-pill">
+                          {SCOPE_LABELS[item.scope || 'CONTACT'] || 'Contacts'} · {item.color || '#2563EB'}
+                        </span>
 
                         {(canEdit || canDelete) && (
                           <div className="label-card-actions">

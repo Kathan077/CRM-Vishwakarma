@@ -1,10 +1,12 @@
 import apiClient from './apiClient.js';
 
 export const labelService = {
-  async listLabels({ includeInactive = true, companyId = null } = {}) {
+  async listLabels({ includeInactive = true, scope = '', companyId = null } = {}) {
     const headers = companyId ? { 'x-company-id': companyId } : {};
+    const params = { includeInactive: includeInactive ? 'true' : 'false' };
+    if (scope) params.scope = scope;
     const res = await apiClient.get('/labels', {
-      params: { includeInactive: includeInactive ? 'true' : 'false' },
+      params,
       headers
     });
     return res.data.data || [];

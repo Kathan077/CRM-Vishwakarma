@@ -125,7 +125,7 @@ const syncLeadPipelineStage = async (
 };
 
 export const listFollowUps = async (tenantModels, query = {}, actor) => {
-  const { FollowUp } = tenantModels;
+  const { FollowUp, Lead } = tenantModels;
   const { page, limit, skip } = parsePaginationParams(query);
 
   const filter = {};
@@ -139,6 +139,17 @@ export const listFollowUps = async (tenantModels, query = {}, actor) => {
 
   if (query.leadId) filter.leadId = query.leadId;
   if (query.customerId) filter.customerId = query.customerId;
+  if (query.leadStage) {
+    const stageLeadIds = await Lead.find({ status: query.leadStage }).distinct('_id');
+    if (query.leadId) {
+      const matchesRequested = stageLeadIds.some(
+        (id) => String(id) === String(query.leadId)
+      );
+      filter.leadId = matchesRequested ? query.leadId : { $in: [] };
+    } else {
+      filter.leadId = { $in: stageLeadIds };
+    }
+  }
   if (query.status) filter.status = query.status;
 
   if (query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)) {

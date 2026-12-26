@@ -295,3 +295,18 @@
   border-top: 1px solid rgba(15, 53, 84, 0.06);
 }
 
+
+@media (max-width: 640px) {
+  .orders-toolbar-search {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .orders-toolbar-divider {
+    display: none;
+  }
+
+  .orders-toolbar-filters {
+    width: 100%;
+  }
+}

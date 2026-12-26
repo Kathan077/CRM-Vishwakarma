@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  Eye,
   Factory,
   Filter,
   Globe,
@@ -74,6 +73,7 @@ export default function ContactListPage() {
   const debouncedSearch = useDebounce(searchInput, 350);
   const [statusFilter, setStatusFilter] = useState('');
   const [labelFilter, setLabelFilter] = useState('');
+  const [labelSort, setLabelSort] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [enteredByFilter, setEnteredByFilter] = useState('');
@@ -107,7 +107,7 @@ export default function ContactListPage() {
     const loadFilters = async () => {
       try {
         const [labelList, employeeList, masterOpts] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'CONTACT' }).catch(() => []),
           isSalesEmployee
             ? Promise.resolve([])
             : userService.listCompanyEmployees(activeCompany._id).catch(() => []),
@@ -529,6 +529,18 @@ export default function ContactListPage() {
                 ariaLabel="Filter by label"
               />
 
+              <GlassSelect
+                icon={Tag}
+                value={labelSort}
+                onChange={setLabelSort}
+                options={[
+                  { value: '', label: 'Sort by Label: Default' },
+                  { value: 'asc', label: 'Sort by Label: A → Z' },
+                  { value: 'desc', label: 'Sort by Label: Z → A' }
+                ]}
+                ariaLabel="Sort contacts by label"
+              />
+
               {!isSalesEmployee && (
                 <GlassSelect
                   icon={UserCheck}
@@ -658,7 +670,19 @@ export default function ContactListPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {contacts.map((c) => {
+                      {(labelSort
+                        ? [...contacts].sort((a, b) => {
+                            const la = (a.labelIds?.[0]?.name || '').toLowerCase();
+                            const lb = (b.labelIds?.[0]?.name || '').toLowerCase();
+                            if (!la && !lb) return 0;
+                            if (!la) return 1;
+                            if (!lb) return -1;
+                            return labelSort === 'asc'
+                              ? la.localeCompare(lb)
+                              : lb.localeCompare(la);
+                          })
+                        : contacts
+                      ).map((c) => {
                         const tagList = Array.isArray(c.labelIds) ? c.labelIds : [];
                         const visibleTags = tagList.slice(0, 2);
                         const extraTags = Math.max(0, tagList.length - 2);
@@ -796,48 +820,25 @@ export default function ContactListPage() {
                               <div className="contact-row-actions">
                                 {!isConverted && canAddLead && c.status !== 'ARCHIVED' && (
                                   <Button
+                                    variant="ghost"
                                     size="sm"
                                     icon={ArrowUpRight}
+                                    className="contact-to-lead-btn"
                                     onClick={() => navigate(`/leads/new?contactId=${c._id}`)}
-                                  >
-                                    To Lead
-                                  </Button>
+                                    title="Convert to Lead"
+                                    aria-label={`Convert ${c.companyName} to Lead`}
+                                  />
                                 )}
-
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  icon={Smartphone}
-                                  onClick={() =>
-                                    setPhoneSyncModal({
-                                      open: true,
-                                      mode: 'selected',
-                                      contactIds: [c._id],
-                                      singleContactName: `${c.contactPerson} (${c.companyName})`
-                                    })
-                                  }
-                                  title="Download .vcf for Phone Contacts"
-                                  aria-label={`Download ${c.contactPerson} vCard for phone`}
-                                />
-
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  icon={Eye}
-                                  onClick={() => navigate(`/contacts/${c._id}`)}
-                                >
-                                  View
-                                </Button>
 
                                 <PermissionGate module={MODULES.CONTACTS} action="edit">
                                   <Button
-                                    variant="secondary"
+                                    variant="ghost"
                                     size="sm"
                                     icon={Pencil}
                                     onClick={() => navigate(`/contacts/${c._id}/edit`)}
-                                  >
-                                    Edit
-                                  </Button>
+                                    title="Edit Contact"
+                                    aria-label={`Edit ${c.companyName}`}
+                                  />
                                 </PermissionGate>
 
                                 {canDelete && (
@@ -847,6 +848,7 @@ export default function ContactListPage() {
                                     icon={Trash2}
                                     className="contact-delete-btn"
                                     onClick={() => setDeleteTarget(c)}
+                                    title="Delete Contact"
                                     aria-label={`Delete ${c.companyName}`}
                                   />
                                 )}

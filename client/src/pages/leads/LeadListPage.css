@@ -11,6 +11,91 @@
   flex-wrap: wrap;
 }
 
+/* ==================== 9-STAGE SUMMARY STRIP ==================== */
+.leads-stage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.leads-stage-card {
+  flex: 1 1 auto;
+  min-width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(248, 250, 252, 0.68) 100%
+  );
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 8px 18px -12px rgba(15, 53, 84, 0.14);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.leads-stage-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--stage-color, #2563eb);
+  box-shadow: 0 10px 22px -12px rgba(15, 53, 84, 0.22);
+}
+
+.leads-stage-card.is-active {
+  background: var(--stage-color, #2563eb);
+  border-color: var(--stage-color, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 10px 22px -10px var(--stage-color, rgba(37, 99, 235, 0.5));
+}
+
+.leads-stage-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leads-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.leads-stage-card.is-active .leads-stage-dot {
+  background-color: #ffffff !important;
+}
+
+.leads-stage-name {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.leads-stage-card.is-active .leads-stage-name {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.leads-stage-count {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.leads-stage-card.is-active .leads-stage-count {
+  color: #ffffff;
+}
+
 /* ==================== TOOLBAR CARD ==================== */
 .leads-toolbar-card {
   position: relative;
@@ -121,11 +206,12 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 960px;
+  min-width: 820px;
 }
 
-.leads-table thead th {
+table.leads-table thead th {
   padding: 14px 18px;
+  text-align: left !important;
   font-family: var(--font-display);
   font-size: 0.71rem;
   font-weight: 800;
@@ -137,8 +223,9 @@
   white-space: nowrap;
 }
 
-.leads-table tbody td {
+table.leads-table tbody td {
   padding: 15px 18px;
+  text-align: left !important;
   border-bottom: 1px solid rgba(15, 53, 84, 0.06);
   vertical-align: middle;
 }
@@ -156,21 +243,28 @@
   border-bottom: none;
 }
 
+table.leads-table thead th.leads-col-actions,
+table.leads-table tbody td.leads-col-actions,
 .leads-col-actions {
-  text-align: right;
+  text-align: center !important;
   white-space: nowrap;
 }
 
 /* ==================== CELLS ==================== */
-.lead-identity-cell {
+table.leads-table .lead-identity-cell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  margin-inline: 0 !important;
   gap: 3px;
 }
 
-.lead-code-row {
+table.leads-table .lead-code-row {
   display: flex;
   align-items: center;
+  justify-content: flex-start !important;
   gap: 6px;
   flex-wrap: wrap;
 }
@@ -218,11 +312,11 @@
   font-weight: 700;
 }
 
-.lead-name-link {
+table.leads-table .lead-name-link {
   padding: 0;
   border: none;
   background: transparent;
-  text-align: left;
+  text-align: left !important;
   font-family: var(--font-display);
   font-size: 0.92rem;
   font-weight: 700;
@@ -230,18 +324,23 @@
   cursor: pointer;
 }
 
-.lead-name-link:hover {
+table.leads-table .lead-name-link:hover {
   color: #2563eb;
 }
 
-.lead-contact-sub {
+table.leads-table .lead-contact-sub {
+  text-align: left !important;
   font-size: 0.78rem;
   color: #475569;
 }
 
-.lead-region-cell {
+table.leads-table .lead-region-cell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  margin-inline: 0 !important;
   gap: 4px;
 }
 
@@ -266,6 +365,7 @@
 .lead-tags-cell {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 5px;
   max-width: 190px;
@@ -299,11 +399,21 @@
   color: #94a3b8;
 }
 
-.lead-row-actions {
-  display: inline-flex;
+table.leads-table .lead-row-actions {
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center !important;
   gap: 6px;
+  width: 100%;
+}
+
+.lead-whatsapp-btn {
+  color: #16a34a;
+}
+
+.lead-whatsapp-btn:hover {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
 }
 
 .lead-delete-btn {

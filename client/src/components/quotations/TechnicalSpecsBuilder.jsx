@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { BookmarkPlus, Layers, Plus, Trash2 } from 'lucide-react';
+import { BookmarkPlus, ChevronDown, ChevronRight, Layers, Plus, Trash2 } from 'lucide-react';
+import {
+  QUOTATION_COMPONENT_TEMPLATES,
+  buildComponentSection,
+  findComponentParamMeta
+} from '../../config/quotationComponents.js';
 import Button from '../common/Button.jsx';
 import './TechnicalSpecsBuilder.css';
 
@@ -10,6 +15,7 @@ export function normalizeSubSections(subSections = []) {
       heading: String(sec?.heading || '').trim(),
       specs: Array.isArray(sec?.specs)
         ? sec.specs
+            .filter((sp) => sp?.included !== false)
             .map((sp) => ({
               label: String(sp?.label || '').trim(),
               value: String(sp?.value || '').trim()
@@ -27,7 +33,8 @@ export function cloneSubSections(subSections = []) {
     specs: Array.isArray(sec?.specs)
       ? sec.specs.map((sp) => ({
           label: sp?.label || '',
-          value: sp?.value || ''
+          value: sp?.value || '',
+          included: sp?.included !== false
         }))
       : []
   }));
@@ -47,16 +54,26 @@ export default function TechnicalSpecsBuilder({
   const [saveOpen, setSaveOpen] = useState(false);
   const [presetTitleInput, setPresetTitleInput] = useState('');
   const [savingPreset, setSavingPreset] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+
+  const toggleGroupCollapse = (groupIdx) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupIdx]: !prev[groupIdx] }));
+  };
 
   const handleAddGroup = (presetHeading = '') => {
     const next = [
       ...safeList,
       {
         heading: presetHeading,
-        specs: [{ label: '', value: '' }]
+        specs: [{ label: '', value: '', included: true }]
       }
     ];
     onChange(next);
+  };
+
+  const handleAddComponentTemplate = (templateKey) => {
+    const built = buildComponentSection(templateKey);
+    onChange([...safeList, built]);
   };
 
   const handleApplyPreset = (presetId) => {
@@ -109,7 +126,7 @@ export default function TechnicalSpecsBuilder({
         idx === groupIdx
           ? {
               ...grp,
-              specs: [...(grp.specs || []), { label: '', value: '' }]
+              specs: [...(grp.specs || []), { label: '', value: '', included: true }]
             }
           : grp
       )
@@ -152,22 +169,21 @@ export default function TechnicalSpecsBuilder({
         </div>
 
         <div className="tsb-quick-actions">
-          <button
-            type="button"
-            className="tsb-preset-btn"
-            onClick={() => handleAddGroup('SCREW')}
-            title="Add SCREW specification section"
+          <select
+            className="tsb-component-select"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) handleAddComponentTemplate(e.target.value);
+            }}
+            aria-label="Add standard component section"
           >
-            + SCREW
-          </button>
-          <button
-            type="button"
-            className="tsb-preset-btn"
-            onClick={() => handleAddGroup('BARREL')}
-            title="Add BARREL specification section"
-          >
-            + BARREL
-          </button>
+            <option value="">+ Add Component...</option>
+            {QUOTATION_COMPONENT_TEMPLATES.map((tpl) => (
+              <option key={tpl.key} value={tpl.key}>
+                {tpl.heading}
+              </option>
+            ))}
+          </select>
           <Button
             type="button"
             variant="secondary"
@@ -175,7 +191,7 @@ export default function TechnicalSpecsBuilder({
             icon={Plus}
             onClick={() => handleAddGroup('')}
           >
-            Add Section
+            Custom Section
           </Button>
           {onSavePreset && safeList.length > 0 && (
             <button
@@ -188,7 +204,7 @@ export default function TechnicalSpecsBuilder({
               title="Save these technical specifications to reusable dropdown"
             >
               <BookmarkPlus size={13} />
-              <span>Save to Dropdown</span>
+              <span>Save Preset</span>
             </button>
           )}
         </div>
@@ -234,67 +250,180 @@ export default function TechnicalSpecsBuilder({
 
       {safeList.length === 0 ? (
         <div className="tsb-empty">
-          No technical specifications added yet. Select a saved preset above or click{' '}
-          <strong>+ SCREW</strong>, <strong>+ BARREL</strong>, or <strong>Add Section</strong>.
+          No technical specifications added yet. Select a saved preset above or pick a component from{' '}
+          <strong>+ Add Component...</strong>.
         </div>
       ) : (
         <div className="tsb-groups-list">
-          {safeList.map((group, gIdx) => (
-            <div key={gIdx} className="tsb-group-card">
-              <div className="tsb-group-head">
-                <input
-                  type="text"
-                  className="tsb-group-heading-input"
-                  value={group.heading || ''}
-                  onChange={(e) => handleHeadingChange(gIdx, e.target.value)}
-                  placeholder="Section Title (e.g. SCREW, BARREL, GEARBOX)"
-                  aria-label={`Specification section ${gIdx + 1} title`}
-                />
-                <button
-                  type="button"
-                  className="tsb-icon-del"
-                  onClick={() => handleRemoveGroup(gIdx)}
-                  title="Remove section"
-                  aria-label={`Remove section ${gIdx + 1}`}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
+          {safeList.map((group, gIdx) => {
+            const isCollapsed = Boolean(collapsedGroups[gIdx]);
+            const totalSpecs = (group.specs || []).length;
+            const activeSpecs = (group.specs || []).filter((s) => s.included !== false).length;
+            return (
+              <div key={gIdx} className="tsb-group-card">
+                <div className="tsb-group-head">
+                  <button
+                    type="button"
+                    className="tsb-collapse-btn"
+                    onClick={() => toggleGroupCollapse(gIdx)}
+                    aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
+                    title={isCollapsed ? 'Expand section' : 'Collapse section'}
+                  >
+                    {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                  </button>
+                  <input
+                    type="text"
+                    className="tsb-group-heading-input"
+                    value={group.heading || ''}
+                    onChange={(e) => handleHeadingChange(gIdx, e.target.value)}
+                    placeholder="Section Title (e.g. SCREW, BARREL, GEARBOX)"
+                    aria-label={`Specification section ${gIdx + 1} title`}
+                  />
+                  <span className="tsb-group-count">
+                    {activeSpecs}/{totalSpecs}
+                  </span>
+                  <button
+                    type="button"
+                    className="tsb-icon-del"
+                    onClick={() => handleRemoveGroup(gIdx)}
+                    title="Remove section"
+                    aria-label={`Remove section ${gIdx + 1}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
 
-              <div className="tsb-specs-list">
-                {(group.specs || []).map((sp, sIdx) => (
-                  <div key={sIdx} className="tsb-spec-row">
-                    <input
-                      type="text"
-                      className="tsb-spec-input is-label"
-                      value={sp.label || ''}
-                      onChange={(e) =>
-                        handleSpecChange(gIdx, sIdx, 'label', e.target.value)
-                      }
-                      placeholder="Parameter (e.g. Diameter / L/D)"
-                      aria-label="Specification parameter"
-                    />
-                    <input
-                      type="text"
-                      className="tsb-spec-input is-value"
-                      value={sp.value || ''}
-                      onChange={(e) =>
-                        handleSpecChange(gIdx, sIdx, 'value', e.target.value)
-                      }
-                      placeholder="Detail (e.g. 65mm / 30:1)"
-                      aria-label="Specification detail"
-                    />
-                    <button
-                      type="button"
-                      className="tsb-row-del"
-                      onClick={() => handleRemoveSpecRow(gIdx, sIdx)}
-                      title="Delete specification line"
-                      aria-label="Delete specification line"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
+                {!isCollapsed && (
+                  <>
+                    <div className="tsb-specs-list">
+                      {(group.specs || []).map((sp, sIdx) => {
+                        const isIncluded = sp.included !== false;
+                        const meta = findComponentParamMeta(group.heading, sp.label);
+                        const options = meta?.options || [];
+                        const isDropdown = meta?.inputMode === 'dropdown' && options.length > 0;
+                        const isSelectOrManual =
+                          meta?.inputMode === 'select_or_manual' && options.length > 0;
+                        const isPresetValue = options.includes(sp.value);
+
+                        return (
+                          <div
+                            key={sIdx}
+                            className={`tsb-spec-row ${!isIncluded ? 'is-excluded' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="tsb-spec-check"
+                              checked={isIncluded}
+                              onChange={(e) =>
+                                handleSpecChange(gIdx, sIdx, 'included', e.target.checked)
+                              }
+                              title={
+                                isIncluded
+                                  ? 'Checked: appears in final quotation'
+                                  : 'Unchecked: hidden from final quotation'
+                              }
+                              aria-label={`Include ${sp.label || 'specification'} in quotation`}
+                            />
+
+                            {meta ? (
+                              <span className="tsb-spec-label-badge" title={sp.label}>
+                                {sp.label}
+                              </span>
+                            ) : (
+                              <input
+                                type="text"
+                                className="tsb-spec-input is-label"
+                                value={sp.label || ''}
+                                onChange={(e) =>
+                                  handleSpecChange(gIdx, sIdx, 'label', e.target.value)
+                                }
+                                placeholder="Parameter (e.g. Screw Design)"
+                                aria-label="Specification parameter"
+                              />
+                            )}
+
+                      {isDropdown ? (
+                        <select
+                          className="tsb-spec-input is-value is-select"
+                          value={sp.value || ''}
+                          onChange={(e) =>
+                            handleSpecChange(gIdx, sIdx, 'value', e.target.value)
+                          }
+                          aria-label={`${sp.label} value`}
+                        >
+                          {!sp.value && <option value="">Select {sp.label}...</option>}
+                          {sp.value && !isPresetValue && (
+                            <option value={sp.value}>{sp.value}</option>
+                          )}
+                          {options.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : isSelectOrManual ? (
+                        <div className="tsb-dual-value">
+                          <select
+                            className="tsb-spec-input is-select"
+                            value={isPresetValue ? sp.value : '__MANUAL__'}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              handleSpecChange(
+                                gIdx,
+                                sIdx,
+                                'value',
+                                nextVal === '__MANUAL__' ? '' : nextVal
+                              );
+                            }}
+                            aria-label={`${sp.label} mode`}
+                          >
+                            {options.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                            <option value="__MANUAL__">Manual Input</option>
+                          </select>
+                          {!isPresetValue && (
+                            <input
+                              type="text"
+                              className="tsb-spec-input is-value"
+                              value={sp.value || ''}
+                              onChange={(e) =>
+                                handleSpecChange(gIdx, sIdx, 'value', e.target.value)
+                              }
+                              placeholder={meta?.placeholder || 'Enter length manually...'}
+                              aria-label={`${sp.label} manual value`}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          className="tsb-spec-input is-value"
+                          value={sp.value || ''}
+                          onChange={(e) =>
+                            handleSpecChange(gIdx, sIdx, 'value', e.target.value)
+                          }
+                          placeholder={
+                            meta?.placeholder || 'Detail (e.g. 65mm / Manual input)'
+                          }
+                          aria-label="Specification detail"
+                        />
+                      )}
+
+                      <button
+                        type="button"
+                        className="tsb-row-del"
+                        onClick={() => handleRemoveSpecRow(gIdx, sIdx)}
+                        title="Delete specification line"
+                        aria-label="Delete specification line"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               <button
@@ -305,8 +434,11 @@ export default function TechnicalSpecsBuilder({
                 <Plus size={13} />
                 <span>Add Specification Line</span>
               </button>
+                  </>
+                )}
             </div>
-          ))}
+          );
+          })}
         </div>
       )}
     </div>

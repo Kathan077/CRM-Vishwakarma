@@ -396,3 +396,14 @@
   color: #64748b;
 }
 
+
+@media (max-width: 640px) {
+  .matrix-summary-card {
+    padding: 14px 16px;
+  }
+
+  .matrix-user-profile {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

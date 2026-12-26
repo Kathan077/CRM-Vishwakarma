@@ -89,6 +89,7 @@ export const normalizePhoneEntry = (countryCode = '+91', rawNumber = '') => {
 
 const prepareContactData = (payload = {}, existing = null) => {
   const next = { ...payload };
+  delete next.creationDate;
 
   // Build primary phone entries from array or legacy flat mobileNumber
   let primaryEntries = [];
@@ -190,6 +191,34 @@ const prepareContactData = (payload = {}, existing = null) => {
   } else if (!existing) {
     next.sourceDetails = ['Direct'];
     next.source = 'Direct';
+  }
+
+  // Sync Industry Types (multi-select array) and legacy single `industryType`
+  if (payload.industryTypes !== undefined) {
+    const cleanIndustries = [
+      ...new Set(
+        (payload.industryTypes || [])
+          .map((s) => String(s || '').trim())
+          .filter(Boolean)
+      )
+    ];
+    next.industryTypes = cleanIndustries;
+    if (!payload.industryType) {
+      next.industryType = cleanIndustries.join(', ');
+    }
+  } else if (payload.industryType !== undefined) {
+    const cleanIndustry = String(payload.industryType || '').trim();
+    next.industryType = cleanIndustry;
+    next.industryTypes = cleanIndustry
+      ? [
+          ...new Set(
+            cleanIndustry
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        ]
+      : [];
   }
 
   // Handle "Same as Company Address" auto-mirror
@@ -429,7 +458,11 @@ const buildContactListFilter = (query = {}, actor) => {
     }
   }
   if (query.industryType) {
-    filter.industryType = buildSearchRegex(query.industryType);
+    const indRegex = buildSearchRegex(query.industryType);
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [{ industryTypes: indRegex }, { industryType: indRegex }]
+    });
   }
   if (query.country) {
     filter.country = buildSearchRegex(query.country);
@@ -460,6 +493,7 @@ const buildContactListFilter = (query = {}, actor) => {
         { state: regex },
         { country: regex },
         { industryType: regex },
+        { industryTypes: regex },
         { gstNumber: regex }
       ]
     };
@@ -933,7 +967,7 @@ export const createContact = async (tenantModels, payload, actor, activeCompany)
   const contact = await Contact.create({
     ...prepared,
     contactNumber,
-    creationDate: prepared.creationDate ? new Date(prepared.creationDate) : new Date(),
+    creationDate: new Date(),
     enteredBy,
     assignedTo,
     assignedToIds,

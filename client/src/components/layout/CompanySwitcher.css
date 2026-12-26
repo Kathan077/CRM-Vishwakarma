@@ -340,3 +340,32 @@
     width: 270px;
   }
 }
+
+@media (max-width: 640px) {
+  .company-switcher {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .company-switcher-trigger,
+  .company-badge-static {
+    height: 32px;
+    padding: 0 7px 0 5px;
+    gap: 5px;
+    border-radius: 9px;
+    font-size: 0.72rem;
+    max-width: 100%;
+  }
+
+  .company-trigger-icon,
+  .company-badge-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  .company-badge-name,
+  .company-trigger-text {
+    max-width: 82px;
+  }
+}

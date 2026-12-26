@@ -344,28 +344,28 @@ export default function QuotationListPage() {
                                   icon={Eye}
                                   onClick={() => navigate(`/quotations/${q._id}`)}
                                   title="Open document preview"
-                                >
-                                  View
-                                </Button>
+                                  aria-label={`View ${q.quotationNumber}`}
+                                />
 
                                 <Button
-                                  variant="secondary"
+                                  variant="ghost"
                                   size="sm"
                                   icon={Download}
                                   loading={busyId === q._id}
                                   onClick={() => handleDownloadPdf(q)}
                                   title="Download A4 PDF"
-                                >
-                                  PDF
-                                </Button>
+                                  aria-label={`Download PDF for ${q.quotationNumber}`}
+                                />
 
                                 {q.status !== 'REJECTED' && (
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     icon={MessageCircle}
+                                    className="quote-wa-btn"
                                     onClick={() => handleWhatsAppShare(q)}
                                     title="Send Quotation PDF on WhatsApp"
+                                    aria-label={`Send ${q.quotationNumber} on WhatsApp`}
                                   />
                                 )}
 
@@ -376,6 +376,7 @@ export default function QuotationListPage() {
                                     icon={CheckCircle2}
                                     onClick={() => handleApprove(q)}
                                     title="Approve quotation"
+                                    aria-label={`Approve ${q.quotationNumber}`}
                                   />
                                 )}
 
@@ -386,18 +387,16 @@ export default function QuotationListPage() {
                                     icon={RefreshCw}
                                     onClick={() => navigate(`/quotations/new?reviseFrom=${q._id}`)}
                                     title="Create Re-Quotation (RE) revision"
-                                  >
-                                    RE
-                                  </Button>
+                                    aria-label={`Create RE revision from ${q.quotationNumber}`}
+                                  />
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     icon={FileText}
                                     onClick={() => navigate(`/quotations/new?reviseFrom=${q._id}&mode=bal`)}
                                     title="Create Balance Proforma Invoice (/BAL)"
-                                  >
-                                    /BAL
-                                  </Button>
+                                    aria-label={`Create BAL invoice from ${q.quotationNumber}`}
+                                  />
                                 </PermissionGate>
 
                                 <PermissionGate module={MODULES.QUOTATIONS} action="edit">
@@ -407,6 +406,7 @@ export default function QuotationListPage() {
                                     icon={Pencil}
                                     onClick={() => navigate(`/quotations/${q._id}/edit`)}
                                     title="Edit quotation"
+                                    aria-label={`Edit ${q.quotationNumber}`}
                                   />
                                 </PermissionGate>
 
@@ -418,6 +418,7 @@ export default function QuotationListPage() {
                                     className="quote-delete-btn"
                                     onClick={() => setDeleteTarget(q)}
                                     title="Delete quotation"
+                                    aria-label={`Delete ${q.quotationNumber}`}
                                   />
                                 )}
                               </div>

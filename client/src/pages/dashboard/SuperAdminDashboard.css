@@ -165,3 +165,20 @@
 .sa-table-link:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 640px) {
+  .sa-company-cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .sa-company-card {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .sa-company-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

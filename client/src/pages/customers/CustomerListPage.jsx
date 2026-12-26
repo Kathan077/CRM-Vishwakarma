@@ -78,7 +78,7 @@ export default function CustomerListPage() {
     const loadFilterOptions = async () => {
       try {
         const [labelList, employeeList] = await Promise.all([
-          labelService.listLabels({ includeInactive: false }).catch(() => []),
+          labelService.listLabels({ includeInactive: false, scope: 'CUSTOMER' }).catch(() => []),
           isSalesEmployee
             ? Promise.resolve([])
             : userService.listCompanyEmployees(activeCompany._id).catch(() => [])
@@ -315,7 +315,6 @@ export default function CustomerListPage() {
                         <th>Contact & Location</th>
                         <th>Labels</th>
                         <th>Executive</th>
-                        <th>Status</th>
                         <th className="customers-col-actions">Actions</th>
                       </tr>
                     </thead>
@@ -402,17 +401,6 @@ export default function CustomerListPage() {
                               )}
                             </td>
 
-                            <td>
-                              <span
-                                className={`customer-status-pill ${
-                                  c.isActive ? 'is-active' : 'is-inactive'
-                                }`}
-                              >
-                                <span className="customer-status-dot" />
-                                <span>{c.isActive ? 'Active' : 'Inactive'}</span>
-                              </span>
-                            </td>
-
                             <td className="customers-col-actions">
                               <div className="customer-row-actions">
                                 <Button
@@ -420,18 +408,18 @@ export default function CustomerListPage() {
                                   size="sm"
                                   icon={Eye}
                                   onClick={() => navigate(`/customers/${c._id}`)}
-                                >
-                                  360°
-                                </Button>
+                                  title="View 360° Customer Details"
+                                  aria-label={`View 360° details for ${c.customerName}`}
+                                />
                                 <PermissionGate module={MODULES.CUSTOMERS} action="edit">
                                   <Button
-                                    variant="secondary"
+                                    variant="ghost"
                                     size="sm"
                                     icon={Pencil}
                                     onClick={() => navigate(`/customers/${c._id}/edit`)}
-                                  >
-                                    Edit
-                                  </Button>
+                                    title="Edit Customer"
+                                    aria-label={`Edit ${c.customerName}`}
+                                  />
                                 </PermissionGate>
                                 {canDelete && (
                                   <Button
@@ -440,6 +428,7 @@ export default function CustomerListPage() {
                                     icon={Trash2}
                                     className="customer-delete-btn"
                                     onClick={() => setDeleteTarget(c)}
+                                    title="Delete Customer"
                                     aria-label={`Delete ${c.customerName}`}
                                   />
                                 )}
